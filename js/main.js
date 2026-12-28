@@ -40,7 +40,7 @@ const boot = async (hot) => {
     if (car.trans !== set.trans || first) { if (!first) { car.setTransmission(set.trans); ctl.cruise = 0; say(set.trans === 'auto' ? 'Automatic transmission' : 'Manual transmission: hold the clutch to pick a gear'); } ctl.buildShifter(); }
     const k = set.time + set.rain; if (k !== sky) { sky = k; lamp = null; world.setSky(set.time, set.rain); land.wet = set.rain ? 1 : 0; cockpit.setEnv(world.env); gl.toneMappingExposure = world.look.exp; }
     if (cockpit.region !== set.region) { cockpit.drawDials(set.region); cockpit.body.setPlate(set.region); } clearTimeout(apply.t); if (first) cockpit.setPaint(set.paint); else apply.t = setTimeout(() => cockpit.setPaint(set.paint), 160);
-    car.abs = set.abs; car.esc = set.esc; sound.vol = set.vol / 100; ctl.sens = set.sens / 100; ctl.weight = { light: 0.6, normal: 1, heavy: 1.55 }[set.weight] || 1; ctl.stay = set.stay; if (!set.stay) ctl.ped.gas = 0; world.setRegion(set.region);
+    car.abs = set.abs; car.esc = set.esc; sound.vol = set.vol / 100; ctl.sens = set.sens / 100; ctl.weight = { light: 0.3, normal: 0.5, heavy: 1 }[set.weight] || 1; ctl.stay = set.stay; if (!set.stay) ctl.ped.gas = 0; world.setRegion(set.region);
     $('#read').hidden = !set.read; $('#fps').hidden = !set.fps; $('#around').hidden = !set.around; $('#unit').textContent = REGIONS[set.region].unit; quality(true);
   };
   form.addEventListener('input', (e) => { const t = e.target; set[t.name] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value; save(); apply(); }); form.addEventListener('submit', (e) => e.preventDefault());
@@ -87,7 +87,7 @@ const boot = async (hot) => {
       // only the mirrors you can see are drawn, in turn, so they cost little; the door mirrors also show the side of the car
       frustum.setFromProjectionMatrix(m4.multiplyMatrices(icam.projectionMatrix, m4.copy(icam.matrixWorld).invert())); const seen = cockpit.mirrors.filter((m) => { ball.center.setFromMatrixPosition(m.g.matrixWorld); return frustum.intersectsSphere(ball); });
       if (seen.length && (avg < 22 || n % 2)) { world.life.glow(0.45); for (let i = Math.min(seen.length, touch || avg > 19 ? 1 : 2); i > 0; i--) { const m = seen[mi++ % seen.length]; gl.setRenderTarget(m.t); gl.clear(); m.c.layers.set(0); gl.render(scene, m.c); if (m.body) { m.c.layers.set(3); gl.render(inside, m.c); } } gl.setRenderTarget(null); world.life.glow(2.4); }
-      gl.clear(); gl.render(scene, cam); gl.clearDepth(); gl.render(inside, icam);
+      gl.clear(); gl.render(scene, cam); gl.clearDepth(); cockpit.sun.shadow.needsUpdate = true; gl.render(inside, icam);          // the cabin shadow is drawn here only: a mirror sees just the bodywork and would wipe it out
     }
 
     // ---------- on-screen controls ----------

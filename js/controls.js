@@ -18,7 +18,7 @@ export class Controls {
       if (this.out) { this.looks.set(e.pointerId, [e.clientX, e.clientY]); return; } if (h.r < 0.3) { this.api.horn(true); this.hornId = e.pointerId; } else if (h.r < (e.pointerType === 'touch' ? 1.75 : 1.3)) { if (!this.grabs.size) this.hand = car.steer; this.grabs.set(e.pointerId, h.a); } else this.looks.set(e.pointerId, [e.clientX, e.clientY]);
     });
     view.addEventListener('pointermove', (e) => {
-      if (this.grabs.has(e.pointerId)) { const h = this.polar(e), car = this.car; let d = h.a - this.grabs.get(e.pointerId); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; if (h.r > 0.2) { this.grabs.set(e.pointerId, h.a); this.hand = clamp(clamp(this.hand + d * 180 / Math.PI / this.grabs.size, car.steer - 80, car.steer + 80), -SPEC.lock, SPEC.lock);   // pull faster than the wheel can follow and your hands slip
+      if (this.grabs.has(e.pointerId)) { const h = this.polar(e), car = this.car; let d = h.a - this.grabs.get(e.pointerId); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; if (h.r > 0.2) { this.grabs.set(e.pointerId, h.a); this.hand = clamp(clamp(this.hand + d * 180 / Math.PI / this.grabs.size * this.gear(), car.steer - 140, car.steer + 140), -SPEC.lock, SPEC.lock);   // pull faster than the wheel can follow and your hands slip
         } }
       else if (this.looks.has(e.pointerId)) { const p = this.looks.get(e.pointerId); const m = this.out ? 9e9 : 2.7; this.look.x = clamp(this.look.x - (e.clientX - p[0]) * 0.006, -m, m); this.look.y = clamp(this.look.y - (e.clientY - p[1]) * 0.004, this.out ? -1.1 : -0.7, this.out ? 0.12 : 0.4); this.looks.set(e.pointerId, [e.clientX, e.clientY]); }
     });
@@ -38,6 +38,7 @@ export class Controls {
     const reset = () => { const m = $('meta[name=viewport]'), t = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no'; m.content = t + ', minimum-scale=1.001'; requestAnimationFrame(() => { m.content = t; scrollTo(0, 0); }); }, b = $('#zoomed');
     b.onclick = reset; vv?.addEventListener('resize', () => { const z = zoomed(); document.documentElement.style.touchAction = document.body.style.touchAction = z ? 'auto' : ''; b.hidden = !z; if (z) { b.style.left = vv.offsetLeft + vv.width / 2 + 'px'; b.style.top = vv.offsetTop + vv.height / 2 + 'px'; b.style.transform = `translate(-50%, -50%) scale(${1 / vv.scale})`; clearTimeout(this.zt); this.zt = setTimeout(reset, 250); } });
   }
+  gear() { return lerp(1.8, 1, clamp(Math.abs(this.car.speed) / 14, 0, 1)); }          // slow: less turning of your hand for the same steering. From 50 km/h: one to one
   polar(e) { const w = this.api.wheel(), x = (e.clientX - w.x) / w.rx, y = (e.clientY - w.y) / w.ry; return { r: Math.hypot(x, y), a: Math.atan2(y, x) }; }
   pedal(k) {
     const el = $('#' + k); let id = null;
@@ -83,10 +84,10 @@ export class Controls {
     if (i.brake > 0.03 || i.clutch > 0.1 || !c.running) this.cruise = 0;
     if (this.cruise) { const e = this.cruise - c.speed; this.ci = clamp(this.ci + e * dt * 0.05, 0, 0.8); i.gas = Math.max(i.gas, clamp(this.ci + e * 0.12, 0, 0.8)); }
     const dir = (K('d', 'ArrowRight') ? 1 : 0) - (K('a', 'ArrowLeft') ? 1 : 0); i.steerRate = 0;
-    i.weight = this.weight; i.grip = this.grabs.size > 1 ? 15 : 10;
+    i.weight = this.weight; i.grip = this.grabs.size > 1 ? 22 : 18;
     if (this.grabs.size) { i.steerMode = 'angle'; i.steerTarget = this.hand; }
-    else if (this.padSteer !== null && this.padSteer !== undefined) { i.steerMode = 'angle'; i.steerTarget = this.padSteer; i.grip = 13; }
-    else { i.steerMode = 'free'; if (dir) { this.kt = Math.min(1, (this.kt || 0.25) + dt * 1.8); const rate = lerp(285, 58, clamp(Math.abs(c.speed) / 26, 0, 1) ** 0.7) * this.sens * this.kt / Math.sqrt(this.weight), back = dir * c.steer < 0 ? 1.7 : 1, m = this.maxSteer(1.25); if (dir * c.steer < m) i.steerRate = dir * rate * back; else i.steerRate = -dir * 30; } else this.kt = 0; }
+    else if (this.padSteer !== null && this.padSteer !== undefined) { i.steerMode = 'angle'; i.steerTarget = this.padSteer; i.grip = 18; }
+    else { i.steerMode = 'free'; if (dir) { this.kt = Math.min(1, (this.kt || 0.5) + dt * 3); const rate = lerp(430, 120, clamp(Math.abs(c.speed) / 26, 0, 1) ** 0.7) * this.sens * this.kt / Math.sqrt(this.weight), back = dir * c.steer < 0 ? 1.7 : 1, m = this.maxSteer(1.25); if (dir * c.steer < m) i.steerRate = dir * rate * back; else i.steerRate = -dir * 30; } else this.kt = 0; }
     if (this.sig) { const s = c.steer * this.sig; this.sigMax = Math.max(this.sigMax, s); if (this.sigMax > 110 && s < 35) this.sig = 0; }
     const lk = (K(',') ? 1 : 0) - (K('.') ? 1 : 0), back = K('b'), q = 1 - Math.exp(-9 * dt); this.view ||= { x: 0, y: 0 };
     if (!this.looks.size && !this.out) { this.look.x *= Math.exp(-5 * dt); this.look.y *= Math.exp(-5 * dt); }

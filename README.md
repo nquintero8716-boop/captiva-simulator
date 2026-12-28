@@ -29,7 +29,7 @@ No game physics engine. Everything runs 1000 times a second in `js/car.js`:
 - engine torque curve, torque converter with lock-up, 6-speed automatic or a manual with a friction clutch, open differential
 - ABS, traction and stability control, hill-start assist, brake heat, power steering with real weight at the wheel
 
-`node tests/physics.mjs` compares the car with published figures (0-100 km/h, braking, turning circle, cornering grip and more). `node tests/route.mjs` drives the whole map by itself and checks for collisions. `node tests/around.mjs` checks the distances shown around the small car on the screen.
+`node tests/physics.mjs` compares the car with published figures (0-100 km/h, braking, turning circle, cornering grip and more). `node tests/route.mjs` drives the whole map by itself and checks for collisions. `node tests/around.mjs` checks the distances shown around the small car on the screen, and `node tests/steer.mjs` how quickly the steering wheel turns.
 
 ## Files
 

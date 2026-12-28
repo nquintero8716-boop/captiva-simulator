@@ -128,14 +128,8 @@ export class Cockpit {
 
     const built = M.build(g); for (const m of built) if (m.material === dark || (hi && m.material === seatD)) m.castShadow = true; for (const m of [dark, soft, leather, cloth, seatD, beige, silver, piano, black, sh]) m.shadowSide = THREE.DoubleSide; g.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.receiveShadow = true; }); for (const o of this.shell.children) o.receiveShadow = false; for (const o of built) if (o.material === beige) o.receiveShadow = false; this.M = null;
     // light: sky from every side, and the sun, which really comes in through the windows
-    this.hemi = new THREE.HemisphereLight('#dfeaf4', '#6d675c', 1.9); this.sun = new THREE.DirectionalLight('#fff1d8', 2.6); this.sun.castShadow = true; const sc = this.sun.shadow; sc.mapSize.set(hi ? 1024 : 512, hi ? 1024 : 512); Object.assign(sc.camera, { left: -1.95, right: 1.95, top: 1.95, bottom: -1.95, near: 1, far: 14 }); sc.bias = -0.006; sc.normalBias = 0.022; sc.autoUpdate = false; sc.radius = 3; scene.add(this.hemi, this.sun, this.sun.target); for (const l of [this.hemi, this.sun]) l.layers.enable(3);
-    this.rel = new THREE.Matrix4(); this.at = new THREE.Matrix4(); this.inv = new THREE.Matrix4(); this.sunDir = new THREE.Vector3(-250, 270, 70).normalize(); this.shade = 1; this.drops = []; this.lcd = ''; this.scrKey = ''; this.wipe = 0; this.outside = false; this.view(false); this.paintGlass(0, 0, true); setDetail(1);
-  }
-  // The shadow picture is redrawn every few frames. In between it has to travel with the car, or it jumps back and forth on the dashboard
-  glueShadow() {
-    const s = this.sun.shadow, R = this.root; R.updateMatrixWorld(true); this.sun.updateMatrixWorld(); this.sun.target.updateMatrixWorld(); s.camera.up.set(0, 1, 0).applyQuaternion(R.quaternion);
-    if (this.stale) { this.rel.multiplyMatrices(s.matrix, this.at); this.stale = false; }
-    if (this.fr % (this.hi ? 2 : 3) === 1) { s.needsUpdate = true; this.at.copy(R.matrixWorld); this.stale = true; } else s.matrix.multiplyMatrices(this.rel, this.inv.copy(R.matrixWorld).invert());
+    this.hemi = new THREE.HemisphereLight('#dfeaf4', '#6d675c', 1.9); this.sun = new THREE.DirectionalLight('#fff1d8', 2.6); this.sun.castShadow = true; const sc = this.sun.shadow; sc.mapSize.set(1024, 1024); Object.assign(sc.camera, { left: -1.95, right: 1.95, top: 1.95, bottom: -1.95, near: 1, far: 14 }); sc.bias = -0.006; sc.normalBias = 0.022; sc.autoUpdate = false; sc.radius = 3; scene.add(this.hemi, this.sun, this.sun.target); for (const l of [this.hemi, this.sun]) l.layers.enable(3);
+    this.sunDir = new THREE.Vector3(-250, 270, 70).normalize(); this.shade = 1; this.drops = []; this.lcd = ''; this.scrKey = ''; this.wipe = 0; this.outside = false; this.view(false); this.paintGlass(0, 0, true); setDetail(1);
   }
   // mirrors get as many pixels as they cover on the screen, whatever the quality of the rest
   sizeMirrors(px, fov) {
@@ -178,7 +172,7 @@ export class Cockpit {
   }
   update(car, st, dt) {
     const p = car.p, q = car.q; this.root.position.set(p[0], p[1], p[2]); this.root.quaternion.set(...q); const d = this.sunDir; const T = this.sun.target.position.set(0, 0.35, 0.45).applyQuaternion(this.root.quaternion).add(this.root.position); this.sun.position.copy(T).addScaledVector(d, 7); this.fr = (this.fr || 0) + 1; this.v = Math.abs(car.speed);
-    this.body.update(car, { brake: car.w[2].brkIn || st.brake, lights: st.lights, rev: car.running && (car.sel === 'R'), left: st.l, right: st.r }); this.glueShadow(); if (this.outside) return;
+    this.body.update(car, { brake: car.w[2].brkIn || st.brake, lights: st.lights, rev: car.running && (car.sel === 'R'), left: st.l, right: st.r }); if (this.outside) return; this.sun.shadow.camera.up.set(0, 1, 0).applyQuaternion(this.root.quaternion);
     this.sw.rotation.z = -car.steer * PI / 180; const e = car.running || car.crank > 0, k = Math.min(1, dt * 12), go = (o, a, v) => { o.rotation[a] += (v - o.rotation[a]) * k; };
     this.n0 = (this.n0 || 0) + (Math.min(7, car.rpm / 1000) - (this.n0 || 0)) * Math.min(1, dt * 14); const v = Math.abs((car.w[0].om + car.w[1].om) / 2 * SPEC.Re) * this.R.k; this.n1 = (this.n1 || 0) + (Math.min(this.R.max, v) - (this.n1 || 0)) * Math.min(1, dt * 10); const slow = Math.min(1, dt * 2); this.n2 = (this.n2 || 0) + ((e ? clamp((car.coolant - 20) / 140, 0, 1) : 0) - (this.n2 || 0)) * slow; this.n3 = (this.n3 || 0) + ((e ? clamp(0.78 - car.fuel / 65, 0, 1) : 0) - (this.n3 || 0)) * slow;
     const A = (f) => (135 - 270 * f) * PI / 180, B = (f) => (54 - 108 * f) * PI / 180; this.needles[0].rotation.z = A(this.n0 / 7); this.needles[1].rotation.z = A(this.n1 / this.R.max); this.needles[2].rotation.z = B(this.n2); this.needles[3].rotation.z = B(this.n3);
