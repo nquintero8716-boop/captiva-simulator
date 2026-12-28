@@ -333,10 +333,10 @@ export class World {
   // is the car in the shadow of a building or a tree? lets the light inside the car change as you drive
   sunlight(p) {
     const d = this.sunDir, x = p[0], y = p[1] + 0.6, z = p[2]; let k = 1; for (const b of M.buildings) { if (Math.abs(x - (b.x0 + b.x1) / 2) > 190 || Math.abs(z - (b.z0 + b.z1) / 2) > 190) continue; const tx = [(b.x0 - x) / d.x, (b.x1 - x) / d.x], tz = [(b.z0 - z) / d.z, (b.z1 - z) / d.z], a = Math.max(0, Math.min(...tx), Math.min(...tz)), e = Math.min(Math.max(...tx), Math.max(...tz), ((b.y2 ?? b.top + b.h) - y) / d.y); if (e > a) return 0.06; }
-    for (const t of M.trees) { const X = t.x - x, Z = t.z - z; if (X > 28 || X < -28 || Z > 28 || Z < -28) continue; const Y = t.cy - y, s = X * d.x + Y * d.y + Z * d.z; if (s < 0) continue; const q = X * X + Y * Y + Z * Z - s * s; if (q < t.cr * t.cr) k = Math.min(k, 0.3 + 0.5 * q / (t.cr * t.cr)); } return k;
+    for (const t of M.trees) { const X = t.x - x, Z = t.z - z; if (X > 28 || X < -28 || Z > 28 || Z < -28) continue; const Y = t.cy - y, s = X * d.x + Y * d.y + Z * d.z; if (s < 0) continue; const q = X * X + Y * Y + Z * Z - s * s; if (q < t.cr * t.cr) k = Math.min(k, 0.5 + 0.4 * q / (t.cr * t.cr)); } return k;
   }
   update(dt, car, cam, lit) {
-    this.t += dt; this.dome.position.copy(cam); const k = this.sunlight(car.p); this.shade += (k - this.shade) * (1 - Math.exp(-13 * Math.max(dt, 0.001))); this.city = (1 - smooth(230, 420, Math.abs(car.p[0]))) * (1 - smooth(170, 300, Math.abs(car.p[2]))); this.life.update(dt, car, cam, lit);
+    this.t += dt; this.dome.position.copy(cam); const k = this.sunlight(car.p); this.shade += (k - this.shade) * (1 - Math.exp(-4 * Math.max(dt, 0.001))); this.city = (1 - smooth(230, 420, Math.abs(car.p[0]))) * (1 - smooth(170, 300, Math.abs(car.p[2]))); this.life.update(dt, car, cam, lit);
     let st = ''; for (const x of M.SX) st += M.lightState(0, this.t, x, this.region === 'co') + M.lightState(1, this.t, x, this.region === 'co') + ' ';
     if (st !== this.state) {
       this.state = st; const on = ['#ff2a1c', '#ffb010', '#22e07a'].map((c) => new THREE.Color(c)), no = ['#3a0f0c', '#3a2a08', '#0a2f1c'].map((c) => new THREE.Color(c));

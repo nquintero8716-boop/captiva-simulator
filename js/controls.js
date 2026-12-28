@@ -27,7 +27,16 @@ export class Controls {
     const tap = (s, fn) => { const b = $(s); b.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); fn(); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(); }); b.addEventListener('contextmenu', (e) => e.preventDefault()); };
     tap('#start', () => this.ignition()); tap('#hand', () => this.toggleHand()); tap('#left', () => this.signal(-1)); tap('#right', () => this.signal(1)); tap('#cruise', () => this.toggleCruise()); tap('#cam', () => this.api.camera());
     for (const t of ['pointerup', 'touchend', 'click']) addEventListener(t, () => this.api.wake(), { passive: true });
-    this.buildShifter();
+    this.buildShifter(); this.noZoom();
+  }
+  // Safari ignores "no zoom" in the page header: stop its double tap and pinch here, and leave a way out if it ever zooms anyway
+  noZoom() {
+    const free = (e) => e.target.closest?.('#settings, #zoomed'), vv = window.visualViewport, zoomed = () => !!vv && vv.scale > 1.02, off = { passive: false };
+    document.addEventListener('dblclick', (e) => { if (!free(e)) e.preventDefault(); }); for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => { if (!zoomed()) e.preventDefault(); }, off);
+    document.addEventListener('touchend', (e) => { if (e.cancelable && !e.target.closest?.('#settings, #zoomed, #gear')) e.preventDefault(); }, off);
+    document.addEventListener('touchmove', (e) => { if (!zoomed() && e.touches.length > 1 && e.cancelable) e.preventDefault(); }, off); addEventListener('wheel', (e) => { if (e.ctrlKey && !zoomed()) e.preventDefault(); }, off);
+    const reset = () => { const m = $('meta[name=viewport]'), t = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no'; m.content = t + ', minimum-scale=1.001'; requestAnimationFrame(() => { m.content = t; scrollTo(0, 0); }); }, b = $('#zoomed');
+    b.onclick = reset; vv?.addEventListener('resize', () => { const z = zoomed(); document.documentElement.style.touchAction = document.body.style.touchAction = z ? 'auto' : ''; b.hidden = !z; if (z) { b.style.left = vv.offsetLeft + vv.width / 2 + 'px'; b.style.top = vv.offsetTop + vv.height / 2 + 'px'; b.style.transform = `translate(-50%, -50%) scale(${1 / vv.scale})`; clearTimeout(this.zt); this.zt = setTimeout(reset, 250); } });
   }
   polar(e) { const w = this.api.wheel(), x = (e.clientX - w.x) / w.rx, y = (e.clientY - w.y) / w.ry; return { r: Math.hypot(x, y), a: Math.atan2(y, x) }; }
   pedal(k) {

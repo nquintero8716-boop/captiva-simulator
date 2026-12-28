@@ -20,17 +20,19 @@
     <button id="cam" type="button" aria-pressed="false">Outside</button>
     <span class="gap"></span>
     <output id="fps" hidden></output>
+    <div id="read"><b id="num">0</b><span id="unit">km/h</span><span id="gr">P</span></div>
     <button id="gear" type="button" aria-expanded="false">Settings</button>
   </div>
   <p id="msg" role="status"></p>
   <button id="left" class="sig" type="button" aria-label="Left turn signal"><svg viewBox="0 0 24 24"><path d="M2 12 12 3v5h10v8H12v5z"/></svg></button>
   <button id="right" class="sig" type="button" aria-label="Right turn signal"><svg viewBox="0 0 24 24"><path d="M22 12 12 3v5H2v8h10v5z"/></svg></button>
-  <div id="read"><b id="num">0</b><span id="unit">km/h</span><span id="gr">P</span></div>
+  <div id="around" role="img" aria-label="Your car from above: wheel direction and close objects"></div>
   <div id="shift" class="auto"></div>
   <div id="clutch" class="pedal"><span>Clutch</span></div>
   <div id="brake" class="pedal"><span>Brake</span></div>
   <div id="gas" class="pedal"><span>Gas</span></div>
 </div>
+<button id="zoomed" type="button" hidden>Zoom out</button>
 <div id="settings" role="dialog" aria-label="Settings" hidden>
   <form>
     <header><h1>Settings</h1><button id="close" type="button">Done</button></header>
@@ -46,6 +48,7 @@
       <label class="sw"><span>Show FPS</span><input type="checkbox" name="fps"></label></fieldset>
     <fieldset><legend>Controls and car</legend>
       <label class="sw"><span>Gas stays where you leave it<small>Frees both thumbs for the wheel. Touching the brake releases it</small></span><input type="checkbox" name="stay"></label>
+      <label class="sw"><span>Car view on screen<small>Shows where the wheels point and what is too close: yellow, orange, then red</small></span><input type="checkbox" name="around"></label>
       <label class="sw"><span>Speed readout on screen</span><input type="checkbox" name="read"></label>
       <label class="sw"><span>Keyboard steering speed</span><input type="range" name="sens" min="50" max="200"></label>
       <label class="sw"><span>Sound volume</span><input type="range" name="vol" min="0" max="100"></label>

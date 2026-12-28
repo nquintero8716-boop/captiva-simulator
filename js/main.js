@@ -5,11 +5,12 @@ import { World } from './world.js';
 import { Cockpit, EYE } from './cockpit.js';
 import { Controls } from './controls.js';
 import { Sound } from './audio.js';
+import { Around } from './around.js';
 import { REGIONS } from './signs.js';
 const $ = (s) => document.querySelector(s), touch = matchMedia('(pointer: coarse)').matches, { clamp, lerp } = map;
 
 // ---------- settings ----------
-const DEF = { trans: 'auto', region: 'co', time: 'day', rain: false, weight: 'normal', abs: true, esc: true, gfx: 'auto', vol: 70, sens: 100, stay: false, read: true, fps: false, paint: '#e6e8e8' };
+const DEF = { trans: 'auto', region: 'co', time: 'day', rain: false, weight: 'normal', abs: true, esc: true, gfx: 'auto', vol: 70, sens: 100, stay: false, read: true, around: true, fps: false, paint: '#e6e8e8' };
 let set = { ...DEF }; try { set = { ...DEF, ...JSON.parse(localStorage.getItem('captiva') || '{}') }; } catch {}
 if (set.paint === '#c3c7ca') set.paint = DEF.paint;                                   // the old default colour
 const save = () => { try { localStorage.setItem('captiva', JSON.stringify(set)); } catch {} };
@@ -22,7 +23,7 @@ const boot = async (hot) => {
   const scene = new THREE.Scene(), inside = new THREE.Scene(), world = new World(scene, !touch, gl), land = { ...map, wet: 0 }, cockpit = new Cockpit(inside, world.env, !touch), sound = new Sound(), car = new Car(land);
   const cam = new THREE.PerspectiveCamera(60, 1, 0.35, 1900), icam = new THREE.PerspectiveCamera(60, 1, 0.03, 8), ocam = new THREE.PerspectiveCamera(42, 1, 0.35, 1900); cockpit.root.add(cam, icam);
   car.trans = set.trans; const home = () => { car.reset(map.START.x, map.START.z, map.START.yaw); ctl.inp.hand = 1; ctl.cruise = 0; ctl.sig = 0; world.resetCones(); };
-  const v3 = new THREE.Vector3(), wheel = { x: 0, y: 0, rx: 1, ry: 1 }, orb = { yaw: 0, x: 0, y: 0, z: 0, first: true };
+  const around = new Around($('#around')), v3 = new THREE.Vector3(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 0.14), wheel = { x: 0, y: 0, rx: 1, ry: 1 }, orb = { yaw: 0, x: 0, y: 0, z: 0, first: true };
   let msgT = 0; const say = (t, s = 2.6) => { $('#msg').textContent = t; msgT = s; };
   const camera = () => { sound.wake(); const o = ctl.out = !cockpit.outside; ctl.grabs.clear(); ctl.looks.clear(); ctl.look.x = o ? 0.55 : 0; ctl.look.y = 0; ctl.view = { x: ctl.look.x, y: 0 }; orb.first = true; cockpit.view(o); document.body.classList.toggle('out', o); $('#cam').setAttribute('aria-pressed', o); };
   let lamp = null; const lightsOn = () => (lamp === null ? set.time !== 'day' || set.rain : lamp);
@@ -40,7 +41,7 @@ const boot = async (hot) => {
     const k = set.time + set.rain; if (k !== sky) { sky = k; lamp = null; world.setSky(set.time, set.rain); land.wet = set.rain ? 1 : 0; cockpit.setEnv(world.env); gl.toneMappingExposure = world.look.exp; }
     if (cockpit.region !== set.region) { cockpit.drawDials(set.region); cockpit.body.setPlate(set.region); } clearTimeout(apply.t); if (first) cockpit.setPaint(set.paint); else apply.t = setTimeout(() => cockpit.setPaint(set.paint), 160);
     car.abs = set.abs; car.esc = set.esc; sound.vol = set.vol / 100; ctl.sens = set.sens / 100; ctl.weight = { light: 0.6, normal: 1, heavy: 1.55 }[set.weight] || 1; ctl.stay = set.stay; if (!set.stay) ctl.ped.gas = 0; world.setRegion(set.region);
-    $('#read').hidden = !set.read; $('#fps').hidden = !set.fps; $('#unit').textContent = REGIONS[set.region].unit; quality(true);
+    $('#read').hidden = !set.read; $('#fps').hidden = !set.fps; $('#around').hidden = !set.around; $('#unit').textContent = REGIONS[set.region].unit; quality(true);
   };
   form.addEventListener('input', (e) => { const t = e.target; set[t.name] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value; save(); apply(); }); form.addEventListener('submit', (e) => e.preventDefault());
   $('#gear').onclick = () => { sound.wake(); panel(); }; $('#close').onclick = () => panel(false); $('#home').onclick = () => { home(); panel(false); }; $('#flip').onclick = () => { upright(); panel(false); };
@@ -52,6 +53,7 @@ const boot = async (hot) => {
   const size = () => {
     W = innerWidth; port = innerHeight > innerWidth; H = port ? Math.round(innerHeight * 0.62) : innerHeight; document.body.classList.toggle('port', port); gl.setPixelRatio(cap() * scale); gl.setSize(W, H, true);
     const a = W / H, f = port ? 78 : a > 1.9 ? 62 : 60; for (const c of [cam, icam, ocam]) { c.aspect = a; c.fov = c === ocam ? (port ? 62 : 42) : f; c.updateProjectionMatrix(); }
+    cockpit.fit(port ? 1.16 : W < 740 ? 1.15 : a > 1.9 ? 1.36 : 1.28, port, a > 1.9); cockpit.sizeMirrors(H * cap(), f);
   };
   addEventListener('resize', size); apply(true);
 
@@ -82,12 +84,14 @@ const boot = async (hot) => {
       ocam.position.set(p[0] + Math.sin(a) * Math.cos(e) * r, p[1] + 0.35 + Math.sin(e) * r, p[2] + Math.cos(a) * Math.cos(e) * r); ocam.position.y = Math.max(ocam.position.y, map.ground(ocam.position.x, ocam.position.z).y + 0.3); ocam.lookAt(p[0], p[1] + 0.12, p[2]); ocam.updateMatrixWorld();
       gl.clear(); gl.render(scene, ocam); gl.render(inside, ocam);
     } else {
-      // one mirror per picture, in turn, so they cost very little; the door mirrors also show the side of the car
-      if (scale > 0.72 || n % 2) { const m = cockpit.mirrors[[0, 1, 0, 2][mi++ % 4]]; gl.setRenderTarget(m.t); gl.clear(); world.life.glow(0.45); m.c.layers.set(0); gl.render(scene, m.c); if (m.body) { m.c.layers.set(3); gl.render(inside, m.c); } gl.setRenderTarget(null); world.life.glow(2.4); }
+      // only the mirrors you can see are drawn, in turn, so they cost little; the door mirrors also show the side of the car
+      frustum.setFromProjectionMatrix(m4.multiplyMatrices(icam.projectionMatrix, m4.copy(icam.matrixWorld).invert())); const seen = cockpit.mirrors.filter((m) => { ball.center.setFromMatrixPosition(m.g.matrixWorld); return frustum.intersectsSphere(ball); });
+      if (seen.length && (avg < 22 || n % 2)) { world.life.glow(0.45); for (let i = Math.min(seen.length, touch || avg > 19 ? 1 : 2); i > 0; i--) { const m = seen[mi++ % seen.length]; gl.setRenderTarget(m.t); gl.clear(); m.c.layers.set(0); gl.render(scene, m.c); if (m.body) { m.c.layers.set(3); gl.render(inside, m.c); } } gl.setRenderTarget(null); world.life.glow(2.4); }
       gl.clear(); gl.render(scene, cam); gl.clearDepth(); gl.render(inside, icam);
     }
 
     // ---------- on-screen controls ----------
+    if (set.around) around.update(car, land, world, dt);
     for (const p of ['gas', 'brake', 'clutch']) $('#' + p).style.setProperty('--p', ctl.inp[p].toFixed(2));
     const r = REGIONS[set.region], sp = Math.round(Math.abs(car.speed) * r.k), sig = [sp, car.sel, car.gear, car.running, ctl.inp.hand, ctl.cruise > 0, on, ctl.sig, W, H].join();
     if (sig !== shown) { shown = sig; $('#num').textContent = sp; $('#gr').textContent = car.trans === 'auto' && car.sel === 'D' ? 'D' + car.gear : car.sel; for (const b of document.querySelectorAll('#shift button')) { const s = b.dataset.g === car.sel; b.setAttribute('aria-pressed', s); if (s) { const i = $('#shift i'); i.style.left = b.offsetLeft + 'px'; i.style.top = b.offsetTop + 'px'; i.style.width = b.offsetWidth + 'px'; i.style.height = b.offsetHeight + 'px'; } } $('#start').textContent = car.running ? 'Engine off' : 'Start'; $('#start').classList.toggle('go', !car.running); $('#hand').setAttribute('aria-pressed', !!ctl.inp.hand); $('#cruise').setAttribute('aria-pressed', !!ctl.cruise); $('#left').classList.toggle('lit', !!on && ctl.sig < 0); $('#right').classList.toggle('lit', !!on && ctl.sig > 0); }
@@ -101,7 +105,7 @@ const boot = async (hot) => {
   };
   document.addEventListener('visibilitychange', () => { last = performance.now(); if (sound.ctx) document.hidden ? sound.ctx.suspend() : sound.ctx.resume(); });
   window.claude?.hot?.snapshot?.(() => ({ pose: [car.p[0], car.p[2], car.yaw] }));
-  window.sim = { car, ctl, world, cockpit, gl, set, apply, map, camera };
+  window.sim = { around, car, ctl, world, cockpit, gl, set, apply, map, camera };
   $('#load').remove(); document.body.classList.add('ready'); requestAnimationFrame((t) => { last = t - 16; frame(t); });
 };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
