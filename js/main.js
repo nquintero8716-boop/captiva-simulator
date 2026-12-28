@@ -24,10 +24,10 @@ const boot = async (hot) => {
   const cam = new THREE.PerspectiveCamera(60, 1, 0.35, 1900), icam = new THREE.PerspectiveCamera(60, 1, 0.03, 8), ocam = new THREE.PerspectiveCamera(42, 1, 0.35, 1900); cockpit.root.add(cam, icam);
   car.trans = set.trans; const home = () => { car.reset(map.START.x, map.START.z, map.START.yaw); ctl.inp.hand = 1; ctl.cruise = 0; ctl.sig = 0; world.resetCones(); };
   const around = new Around($('#around')), v3 = new THREE.Vector3(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 0.14), wheel = { x: 0, y: 0, rx: 1, ry: 1 }, orb = { yaw: 0, x: 0, y: 0, z: 0, first: true };
-  let msgT = 0; const say = (t, s = 2.6) => { $('#msg').textContent = t; msgT = s; };
+  let still = null, msgT = 0; const say = (t, s = 2.6) => { $('#msg').textContent = t; msgT = s; };
   const camera = () => { sound.wake(); const o = ctl.out = !cockpit.outside; ctl.grabs.clear(); ctl.looks.clear(); ctl.look.x = o ? 0.55 : 0; ctl.look.y = 0; ctl.view = { x: ctl.look.x, y: 0 }; orb.first = true; cockpit.view(o); document.body.classList.toggle('out', o); $('#cam').setAttribute('aria-pressed', o); };
   let lamp = null; const lightsOn = () => (lamp === null ? set.time !== 'day' || set.rain : lamp);
-  const ctl = new Controls(car, { wake: () => sound.wake(), wheel: () => wheel, horn: (on) => sound.horn(on), say, sound: (n) => sound.play(n), settings: () => panel(), upright: () => upright(), camera, lights: () => { lamp = !lightsOn(); sound.play('tick'); } });
+  const ctl = new Controls(car, { wake: () => sound.wake(), wheel: () => (cockpit.outside && still) || wheel, horn: (on) => sound.horn(on), say, sound: (n) => sound.play(n), settings: () => panel(), upright: () => upright(), camera, lights: () => { lamp = !lightsOn(); sound.play('tick'); } });
   home();
   const upright = () => { const y = Math.atan2(car.M[2], car.M[8]), [x, , z] = car.p; car.reset(x, z, Number.isFinite(y) ? y : 0); ctl.inp.hand = 1; say('Car set upright. Start the engine again'); };
   if (hot?.pose) { try { car.reset(hot.pose[0], hot.pose[1], hot.pose[2]); } catch {} }
@@ -52,8 +52,14 @@ const boot = async (hot) => {
   const quality = (reset) => { if (set.gfx !== 'auto') scale = fixed[set.gfx]; else if (reset === true && !quality.done) { quality.done = true; scale = touch ? 0.8 : 1; ceil = 1; } size(); };
   const size = () => {
     W = innerWidth; port = innerHeight > innerWidth; H = port ? Math.round(innerHeight * 0.62) : innerHeight; document.body.classList.toggle('port', port); gl.setPixelRatio(cap() * scale); gl.setSize(W, H, true);
-    const a = W / H, f = port ? 78 : a > 1.9 ? 62 : 60; for (const c of [cam, icam, ocam]) { c.aspect = a; c.fov = c === ocam ? (port ? 62 : 42) : f; c.updateProjectionMatrix(); }
+    const a = W / H, f = port ? 78 : a > 1.9 ? 62 : 60; for (const c of [cam, icam, ocam]) { c.aspect = a; c.fov = c === ocam ? (port ? 62 : 42) : f; c.updateProjectionMatrix(); } ocam.setViewOffset(W, H, 0, H * (port ? 0.15 : 0.2), W, H);
     cockpit.fit(port ? 1.16 : W < 740 ? 1.15 : a > 1.9 ? 1.36 : 1.28, port, a > 1.9); cockpit.sizeMirrors(H * cap(), f);
+  };
+  // the turn signals sit on top of the steering wheel and stay put while it turns. The outside view gets a see-through wheel in the same place
+  const L = $('#left'), RR = $('#right'), ow = $('#owheel'), rim = ow.querySelector('g'); let wk = '', wa = '';
+  const placeWheel = (vx, vy) => {
+    const { x, y, rx, ry } = wheel, k = [x, y, rx, ry, W].map((v) => v.toFixed(1)).join(); if (k !== wk && Math.abs(vx) < 0.02 && Math.abs(vy) < 0.02) { if (wk && Math.abs(x - placeWheel.x) < 5 && Math.abs(y - placeWheel.y) < 5 && wk.endsWith(W.toFixed(1))) { /* the head only sways: leave the buttons still */ } else { placeWheel.x = x; placeWheel.y = y; wk = k; const w = L.offsetWidth, h = L.offsetHeight, dx = w / 2 + 5, rise = Math.sqrt(Math.max(0, 1 - (dx / (rx * 1.08)) ** 2)) * ry * 1.08; for (const [b, s] of [[L, -1], [RR, 1]]) { b.style.left = x + s * dx - w / 2 + 'px'; b.style.top = y - rise - h + 6 + 'px'; } Object.assign(ow.style, { left: x - rx * 1.1 + 'px', top: y - ry * 1.1 + 'px', width: rx * 2.2 + 'px', height: ry * 2.2 + 'px' }); still = { x, y, rx, ry }; } }
+    if (cockpit.outside) { const a = car.steer.toFixed(1); if (a !== wa) { wa = a; rim.setAttribute('transform', `rotate(${a})`); } }
   };
   addEventListener('resize', size); apply(true);
 
@@ -71,16 +77,16 @@ const boot = async (hot) => {
     sound.vol = open ? 0 : set.vol / 100; sound.update(car, { rain: set.rain, night: set.time === 'night', out: cockpit.outside, city: world.city, wipe: cockpit.wipe });
 
     // the driver's head moves with the forces, and settles like a real neck
-    const k = 1 - Math.exp(-5 * dt); sway[0] += (-car.aLat * 0.0042 - sway[0]) * k; sway[1] += (car.aLon * 0.005 - sway[1]) * k; vyF += (car.vel[1] - vyF) * (1 - Math.exp(-3 * dt)); sway[2] += (clamp((vyF - car.vel[1]) * 0.035, -0.02, 0.02) - sway[2]) * (1 - Math.exp(-14 * dt)); const vx = ctl.view.x, vy = ctl.view.y, out = cockpit.outside;
+    const k = 1 - Math.exp(-5 * dt); sway[0] += (-car.aLat * 0.0042 - sway[0]) * k; sway[1] += (car.aLon * 0.005 - sway[1]) * k; vyF += (car.vel[1] - vyF) * (1 - Math.exp(-3 * dt)); sway[2] += (clamp((vyF - car.vel[1]) * 0.035, -0.02, 0.02) - sway[2]) * (1 - Math.exp(-14 * dt)); const out = cockpit.outside, vx = out ? 0 : ctl.view.x, vy = out ? 0 : ctl.view.y;
     for (const c of [cam, icam]) { c.position.set(EYE.x + sway[0] + Math.min(0, -Math.abs(vx) + 1.4) * -0.1, EYE.y - SPEC.cgH + sway[2], EYE.z + sway[1]); c.rotation.set((port ? -0.2 : W / H > 1.9 ? -0.215 : -0.18) * Math.max(0, 1 - Math.abs(vx)) - 0.05 * Math.min(1, Math.abs(vx)) + vy, vx, -sway[0] * 0.35, 'YXZ'); }
-    world.update(open ? 0 : dt, car, out ? ocam.position : cockpit.root.position, lightsOn()); cockpit.sunDir.copy(world.sunDir); cockpit.sun.color.copy(world.sun.color); cockpit.sun.intensity = world.sun.intensity * world.shade; cockpit.hemi.intensity = world.hemi.intensity * (0.95 + 0.3 * world.shade) + (set.time === 'night' && !out ? 1.9 : 0); cockpit.hemi.color.copy(world.hemi.color); cockpit.hemi.groundColor.copy(world.hemi.groundColor).lerp(world.hemi.color, 0.45);
+    world.update(open ? 0 : dt, car, out ? ocam.position : cockpit.root.position, lightsOn()); if (world.life.knock) { sound.play('thump', 0.5 + world.life.knock * 0.09); sound.play('crash', world.life.knock * 0.25); world.life.knock = 0; } cockpit.sunDir.copy(world.sunDir); cockpit.sun.color.copy(world.sun.color); cockpit.sun.intensity = world.sun.intensity * world.shade; cockpit.hemi.intensity = world.hemi.intensity * (0.95 + 0.3 * world.shade) + (set.time === 'night' && !out ? 1.9 : 0); cockpit.hemi.color.copy(world.hemi.color); cockpit.hemi.groundColor.copy(world.hemi.groundColor).lerp(world.hemi.color, 0.45);
     const mins = { day: 632, sunset: 1072, night: 1265 }[set.time] + secs / 60 | 0, clock = `${mins / 60 | 0}:${String(mins % 60).padStart(2, '0')}`;
     cockpit.update(car, { hand: ctl.inp.hand, sig: ctl.sig, brake: ctl.inp.brake > 0.03, lights: lightsOn(), rain: set.rain, l: on && ctl.sig < 0, r: on && ctl.sig > 0, cruise: ctl.cruise, clock, temp: set.rain ? 14 : set.time === 'day' ? 22 : 17 }, dt); cockpit.root.updateMatrixWorld(true);
-    { const g = cockpit.column, P = (x, y) => { v3.set(x, y, 0).applyMatrix4(g.matrixWorld).project(icam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H]; }, c = P(0, 0), a = P(cockpit.rimR, 0), b = P(0, cockpit.rimR); wheel.x = c[0]; wheel.y = c[1]; wheel.rx = Math.max(20, Math.abs(a[0] - c[0])); wheel.ry = Math.max(20, Math.abs(b[1] - c[1])); }
+    { const g = cockpit.column, P = (x, y) => { v3.set(x, y, 0).applyMatrix4(g.matrixWorld).project(icam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H]; }, c = P(0, 0), a = P(cockpit.rimR, 0), b = P(0, cockpit.rimR); wheel.x = c[0]; wheel.y = c[1]; wheel.rx = Math.max(20, Math.abs(a[0] - c[0])); wheel.ry = Math.max(20, Math.abs(b[1] - c[1])); placeWheel(vx, vy); }
 
     n++;
     if (out) {                                                                       // walk around the car
-      const p = car.p, q = 1 - Math.exp(-(orb.first ? 1e3 : 6) * dt), dy = Math.atan2(Math.sin(car.yaw - orb.yaw), Math.cos(car.yaw - orb.yaw)); orb.yaw += dy * (orb.first ? 1 : 1 - Math.exp(-3 * dt)); orb.first = false; const a = orb.yaw + ctl.look.x, e = clamp(0.20 - ctl.look.y, 0.03, 1.3), r = port ? 7.6 : 6.6;
+      const p = car.p, q = 1 - Math.exp(-(orb.first ? 1e3 : 6) * dt), dy = Math.atan2(Math.sin(car.yaw - orb.yaw), Math.cos(car.yaw - orb.yaw)); orb.yaw += dy * (orb.first ? 1 : 1 - Math.exp(-3 * dt)); orb.first = false; const a = orb.yaw + ctl.look.x, e = clamp(0.20 - ctl.look.y, 0.03, 1.3), r = port ? 8.4 : 8;
       ocam.position.set(p[0] + Math.sin(a) * Math.cos(e) * r, p[1] + 0.35 + Math.sin(e) * r, p[2] + Math.cos(a) * Math.cos(e) * r); ocam.position.y = Math.max(ocam.position.y, map.ground(ocam.position.x, ocam.position.z).y + 0.3); ocam.lookAt(p[0], p[1] + 0.12, p[2]); ocam.updateMatrixWorld();
       gl.clear(); gl.render(scene, ocam); gl.render(inside, ocam);
     } else {

@@ -15,7 +15,7 @@ export class Controls {
     const view = $('#view'); view.addEventListener('contextmenu', (e) => e.preventDefault());
     view.addEventListener('pointerdown', (e) => {
       this.api.wake(); document.activeElement?.blur?.(); try { view.setPointerCapture(e.pointerId); } catch {} const h = this.polar(e); this.touched ||= e.pointerType === 'touch';
-      if (this.out) { this.looks.set(e.pointerId, [e.clientX, e.clientY]); return; } if (h.r < 0.3) { this.api.horn(true); this.hornId = e.pointerId; } else if (h.r < (e.pointerType === 'touch' ? 1.75 : 1.3)) { if (!this.grabs.size) this.hand = car.steer; this.grabs.set(e.pointerId, h.a); } else this.looks.set(e.pointerId, [e.clientX, e.clientY]);
+      if (this.out && h.r > 1.3) { this.looks.set(e.pointerId, [e.clientX, e.clientY]); return; } if (h.r < 0.3) { this.api.horn(true); this.hornId = e.pointerId; } else if (h.r < (e.pointerType === 'touch' ? 1.75 : 1.3)) { if (!this.grabs.size) this.hand = car.steer; this.grabs.set(e.pointerId, h.a); } else this.looks.set(e.pointerId, [e.clientX, e.clientY]);
     });
     view.addEventListener('pointermove', (e) => {
       if (this.grabs.has(e.pointerId)) { const h = this.polar(e), car = this.car; let d = h.a - this.grabs.get(e.pointerId); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; if (h.r > 0.2) { this.grabs.set(e.pointerId, h.a); this.hand = clamp(clamp(this.hand + d * 180 / Math.PI / this.grabs.size * this.gear(), car.steer - 140, car.steer + 140), -SPEC.lock, SPEC.lock);   // pull faster than the wheel can follow and your hands slip

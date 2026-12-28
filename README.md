@@ -4,7 +4,7 @@ A first-person driving simulator of a 2011 Chevrolet Captiva that runs in the br
 
 ## Drive
 
-- **Touch:** hold the steering wheel with one or both thumbs and turn it. Pedals: higher means harder. The shifter is to the right of the wheel.
+- **Touch:** hold the steering wheel with one or both thumbs and turn it. Pedals: higher means harder. Brake and gas are at the bottom left, the shifter at the right, and the turn signals on top of the steering wheel.
 - **Keyboard:** W S gas and brake, A D steer, Q E shifter, I start the engine, Space handbrake, V outside view, L lights, H horn. The full list is in Settings.
 - **Gamepads and steering wheels** work too.
 
@@ -29,7 +29,7 @@ No game physics engine. Everything runs 1000 times a second in `js/car.js`:
 - engine torque curve, torque converter with lock-up, 6-speed automatic or a manual with a friction clutch, open differential
 - ABS, traction and stability control, hill-start assist, brake heat, power steering with real weight at the wheel
 
-`node tests/physics.mjs` compares the car with published figures (0-100 km/h, braking, turning circle, cornering grip and more). `node tests/route.mjs` drives the whole map by itself and checks for collisions. `node tests/around.mjs` checks the distances shown around the small car on the screen, and `node tests/steer.mjs` how quickly the steering wheel turns.
+`node tests/physics.mjs` compares the car with published figures (0-100 km/h, braking, turning circle, cornering grip and more). `node tests/route.mjs` drives the whole map by itself and checks for collisions. `node tests/around.mjs` checks the distances shown around the small car on the screen, and `node tests/steer.mjs` how quickly the steering wheel turns. `node tests/ragdoll.mjs` checks people who get hit.
 
 ## Files
 
@@ -41,6 +41,7 @@ No game physics engine. Everything runs 1000 times a second in `js/car.js`:
 | `js/cockpit.js` | Inside of the car |
 | `js/world.js`, `js/life.js` | City, sky, weather, people, parked cars |
 | `js/around.js` | Small see-through car on the screen: wheel direction and close objects |
+| `js/ragdoll.js` | People knocked over by the car |
 | `js/signs.js` | Traffic signs of both countries |
 | `js/controls.js`, `js/audio.js`, `js/main.js` | Controls, sound, main loop |
 
