@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Captiva driving simulator</title>
+<meta name="claude:search" content="First-person car driving simulator of a 2011 Chevrolet Captiva SUV with real-life physics. Drive from the driver's seat through a car park, city streets and a highway with Colombian or US traffic signs. Outside view, day, sunset, night and rain. Automatic P-R-N-D shifter or manual gearbox with clutch. Works with touch, keyboard and gamepad.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="View from the driver's seat"></canvas>
+<p id="load">Loading the car and the city…</p>
+<div id="ui">
+  <div id="top">
+    <button id="start" type="button" class="go">Start</button>
+    <button id="hand" type="button" aria-pressed="true">Handbrake</button>
+    <button id="cruise" type="button" aria-pressed="false">Cruise</button>
+    <button id="cam" type="button" aria-pressed="false">Outside</button>
+    <span class="gap"></span>
+    <output id="fps" hidden></output>
+    <button id="gear" type="button" aria-expanded="false">Settings</button>
+  </div>
+  <p id="msg" role="status"></p>
+  <button id="left" class="sig" type="button" aria-label="Left turn signal"><svg viewBox="0 0 24 24"><path d="M2 12 12 3v5h10v8H12v5z"/></svg></button>
+  <button id="right" class="sig" type="button" aria-label="Right turn signal"><svg viewBox="0 0 24 24"><path d="M22 12 12 3v5H2v8h10v5z"/></svg></button>
+  <div id="read"><b id="num">0</b><span id="unit">km/h</span><span id="gr">P</span></div>
+  <div id="shift" class="auto"></div>
+  <div id="clutch" class="pedal"><span>Clutch</span></div>
+  <div id="brake" class="pedal"><span>Brake</span></div>
+  <div id="gas" class="pedal"><span>Gas</span></div>
+</div>
+<div id="settings" role="dialog" aria-label="Settings" hidden>
+  <form>
+    <header><h1>Settings</h1><button id="close" type="button">Done</button></header>
+    <fieldset><legend>Transmission</legend><div class="seg"><label><input type="radio" name="trans" value="auto"><span>Automatic</span></label><label><input type="radio" name="trans" value="manual"><span>Manual with clutch</span></label></div></fieldset>
+    <fieldset><legend>Signs and units</legend><div class="seg"><label><input type="radio" name="region" value="co"><span>Colombia, km/h</span></label><label><input type="radio" name="region" value="us"><span>USA, mph</span></label></div></fieldset>
+    <fieldset><legend>Time and weather</legend><div class="seg"><label><input type="radio" name="time" value="day"><span>Day</span></label><label><input type="radio" name="time" value="sunset"><span>Sunset</span></label><label><input type="radio" name="time" value="night"><span>Night</span></label></div>
+      <label class="sw"><span>Rain<small>Wet roads have about a third less grip. Wipers and lights come on by themselves</small></span><input type="checkbox" name="rain"></label></fieldset>
+    <fieldset><legend>Steering weight</legend><div class="seg"><label><input type="radio" name="weight" value="light"><span>Light</span></label><label><input type="radio" name="weight" value="normal"><span>Normal</span></label><label><input type="radio" name="weight" value="heavy"><span>Heavy</span></label></div></fieldset>
+    <fieldset><legend>Driver aids</legend>
+      <label class="sw"><span>ABS<small>Stops the wheels locking under hard braking</small></span><input type="checkbox" name="abs"></label>
+      <label class="sw"><span>Traction and stability control<small>Limits wheelspin and skids</small></span><input type="checkbox" name="esc"></label></fieldset>
+    <fieldset><legend>Graphics</legend><div class="seg"><label><input type="radio" name="gfx" value="auto"><span>Auto</span></label><label><input type="radio" name="gfx" value="low"><span>Low</span></label><label><input type="radio" name="gfx" value="med"><span>Medium</span></label><label><input type="radio" name="gfx" value="high"><span>High</span></label></div>
+      <label class="sw"><span>Show FPS</span><input type="checkbox" name="fps"></label></fieldset>
+    <fieldset><legend>Controls and car</legend>
+      <label class="sw"><span>Gas stays where you leave it<small>Frees both thumbs for the wheel. Touching the brake releases it</small></span><input type="checkbox" name="stay"></label>
+      <label class="sw"><span>Speed readout on screen</span><input type="checkbox" name="read"></label>
+      <label class="sw"><span>Keyboard steering speed</span><input type="range" name="sens" min="50" max="200"></label>
+      <label class="sw"><span>Sound volume</span><input type="range" name="vol" min="0" max="100"></label>
+      <label class="sw"><span>Car color</span><input type="color" name="paint"></label></fieldset>
+    <div class="row"><button id="home" type="button">Back to the car park</button><button id="flip" type="button">Set upright here</button></div>
+    <h2>Touch and mouse</h2>
+    <p>Hold the steering wheel with one or both thumbs and turn it. Tap its center for the horn. On a pedal, higher means harder. Drag on the windshield to look around. In the outside view, drag to walk around the car.</p>
+    <h2>Keyboard</h2>
+    <dl><dt>W S or ↑ ↓</dt><dd>Gas, brake</dd><dt>A D or ← →</dt><dd>Steer</dd><dt>Q E</dt><dd>Shifter one step up or down</dd><dt>C or Shift</dt><dd>Clutch</dd><dt>1 to 6, N, R</dt><dd>Gears in manual</dd><dt>I</dt><dd>Start or stop the engine</dd><dt>Space</dt><dd>Handbrake</dd><dt>Z X</dt><dd>Turn signals</dd><dt>K</dt><dd>Cruise control</dd><dt>H</dt><dd>Horn</dd><dt>L</dt><dd>Headlights</dd><dt>V</dt><dd>See the car from outside</dd><dt>, . B</dt><dd>Look left, right, behind</dd><dt>Backspace</dt><dd>Set the car upright</dd></dl>
+  </form>
+</div>
+<script>addEventListener('error',function(e){var l=document.getElementById('load');if(l)l.textContent='The simulator could not load. Check your connection and reload the page.'},true)</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
