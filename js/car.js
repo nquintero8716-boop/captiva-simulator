@@ -355,6 +355,7 @@ export class Car {
         }
         continue;
       }
+      OV.o = o.car ? o : null;
       if (Math.abs(dx) + Math.abs(dz) > o.hx + o.hz + 5 && Math.hypot(dx, dz) > Math.hypot(o.hx, o.hz) + 3) continue;
       for (const c of RING) {
         const wx = p[0] + c[1] * sx - c[0] * sz, wz = p[2] + c[1] * sz + c[0] * sx, ex = wx - o.x, ez = wz - o.z;
@@ -367,28 +368,28 @@ export class Car {
         if (a > 0 && b > 0) { if (a < b) { const s = Math.sign(f); this.hit(wx, wz, -sx * s, -sz * s, a); } else { const s = Math.sign(r); this.hit(wx, wz, sz * s, -sx * s, b); } }
       }
     }
-    for (const c of RING) { const wx = p[0] + c[1] * sx - c[0] * sz, wz = p[2] + c[1] * sz + c[0] * sx; if (this.map.wall(wx, wz, hitOut)) this.hit(wx, wz, hitOut.nx, hitOut.nz, hitOut.pen); }
+    OV.o = null; for (const c of RING) { const wx = p[0] + c[1] * sx - c[0] * sz, wz = p[2] + c[1] * sz + c[0] * sx; if (this.map.wall(wx, wz, hitOut)) this.hit(wx, wz, hitOut.nx, hitOut.nz, hitOut.pen); }
   }
   hit(x, z, nx, nz, pen) {
     const p = this.p, v = this.vel, M = this.M, S = SPEC, om = this.om;
     p[0] += nx * pen * 0.5; p[2] += nz * pen * 0.5;
     const rx = x - p[0], ry = -0.12, rz = z - p[2];
     const wx = M[0] * om[0] + M[1] * om[1] + M[2] * om[2], wy = M[3] * om[0] + M[4] * om[1] + M[5] * om[2], wz = M[6] * om[0] + M[7] * om[1] + M[8] * om[2];
-    const vx = v[0] + wy * rz - wz * ry, vz = v[2] + wx * ry - wy * rx, vn = vx * nx + vz * nz;
+    const o = OV.o, vx = v[0] + wy * rz - wz * ry - (o ? o.vx : 0), vz = v[2] + wx * ry - wy * rx - (o ? o.vz : 0), vn = vx * nx + vz * nz;
     if (vn >= 0) return;
     const push = (dx, dz, j) => {
       v[0] += dx * j / S.mass; v[2] += dz * j / S.mass;
       const tx = ry * dz * j, ty = (rz * dx - rx * dz) * j, tz = -ry * dx * j;
       om[0] += (M[0] * tx + M[3] * ty + M[6] * tz) / S.Ix; om[1] += (M[1] * tx + M[4] * ty + M[7] * tz) / S.Iy; om[2] += (M[2] * tx + M[5] * ty + M[8] * tz) / S.Iz;
     };
-    const c = rz * nx - rx * nz, eff = 1 / (1 / S.mass + c * c / S.Iy + ry * ry / S.Ix), j = -(1 + (vn < -2 ? 0.12 : 0)) * vn * eff;
+    const c = rz * nx - rx * nz, eff = 1 / (1 / S.mass + c * c / S.Iy + ry * ry / S.Ix + (o ? 1 / 1300 : 0)), j = -(1 + (vn < -2 ? 0.12 : 0)) * vn * eff;
     push(nx, nz, j);
     const t = vx * -nz + vz * nx; push(-nz, nx, -Math.sign(t) * Math.min(0.35 * j, Math.abs(t) * eff * 0.5));
-    this.impact = Math.max(this.impact, -vn);
+    this.impact = Math.max(this.impact, -vn); this.what = o ? 'car' : 'object'; if (o) { this.other = o.car; this.shove = [nx, nz, j / 1300, x, z]; o.vx -= nx * j / 1300; o.vz -= nz * j / 1300; }
     if (vn < -9) { this.running = false; this.stalled = true; }          // a hard crash cuts the engine
   }
 }
-const hitOut = {};
+const hitOut = {}, OV = { o: null };
 const FRONT = -2.11, REAR = 2.53, HL = (REAR - FRONT) / 2, HWID = 0.925, MIDZ = (REAR + FRONT) / 2;
 const RING = []; for (const x of [-1, -0.5, 0, 0.5, 1]) RING.push([x * HWID, -FRONT], [x * HWID, -REAR]); for (const z of [-1.2, -0.4, 0.5, 1.3]) RING.push([-HWID, z], [HWID, z]);
 const BODY = [[-0.8, -0.42, FRONT + 0.1], [0.8, -0.42, FRONT + 0.1], [-0.8, -0.4, REAR - 0.1], [0.8, -0.4, REAR - 0.1], [0, -0.45, 0.2], [-0.92, -0.35, 0.2], [0.92, -0.35, 0.2], [-0.62, 1.06, -0.2], [0.62, 1.06, -0.2], [-0.62, 1.04, 1.9], [0.62, 1.04, 1.9], [-0.9, 0.3, -1.6], [0.9, 0.3, -1.6]];

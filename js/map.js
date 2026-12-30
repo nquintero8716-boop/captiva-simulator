@@ -105,6 +105,10 @@ export const MAT = [
   { name: 'grass', mu: 0.5, crr: 0.055 },
   { name: 'paint', mu: 0.9, crr: 0.011 },
 ];
+// Training yard for the reverse-parking test, far away from the city: a lane with a row of spaces on each side
+export const YARD = { x: 0, z: 2600, hx: 33, hz: 11.6, bw: 2.9, bl: 5.4, lane: 4.4, bays: [], targets: [] };
+for (const open of [-1, 1]) for (let i = 0; i < 15; i++) YARD.bays.push({ x: -20.3 + i * YARD.bw, z: YARD.z - open * (YARD.lane + YARD.bl / 2), open });
+for (const [i, go] of [[7, 1], [9, 1], [21, -1], [23, -1], [22, 1], [6, -1]]) YARD.targets.push({ ...YARD.bays[i], i, go });
 const g = { y: 0, m: 0 };
 function sd(s, x, z) {
   const qx = Math.abs(x - (s.x0 + s.x1) / 2) - (s.x1 - s.x0) / 2 + s.r, qz = Math.abs(z - (s.z0 + s.z1) / 2) - (s.z1 - s.z0) / 2 + s.r;
@@ -122,7 +126,7 @@ export function driveway(x, z) {              // 0..1 height of the driveway pro
 }
 export function ground(x, z) {
   const h = hill(x, z), ax = Math.abs(x), az = Math.abs(z);
-  g.m = 2; g.y = h - 0.02;
+  g.m = 2; g.y = h - 0.02; if (z > 2000) { if (ax < YARD.hx && Math.abs(z - YARD.z) < YARD.hz) { g.m = 0; g.y = rough(x, z); } return g; }
   const near = ax < 600 && az < 172;
   if (near) {
     const dw = driveway(x, z);
@@ -323,6 +327,14 @@ for (const k of [0, 1]) {
 }
 export const gantries = [0, 1].flatMap((k) => [-640, -395].map((s) => ({ s: s + k * HW.len / 2 })));
 for (const q of gantries) { const p = hwPos(q.s, -15.9); pole(p.x, p.z, 0.2); }
+
+// ---------- training yard: parked cars, a hedge all round, lamps, trees and the school building ----------
+export const hedges = [];
+for (const b of YARD.bays) { const i = YARD.bays.indexOf(b); if (YARD.targets.some((t) => t.i === i)) continue; const by = YARD.targets.some((t) => Math.abs(t.i - i) === 1); if (by || rnd() < 0.62) parkCar(b.x + (rnd() - 0.5) * 0.12, b.z + (rnd() - 0.5) * 0.3, (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * 0.03); }
+for (const [x, z, hx, hzz] of [[0, -1, YARD.hx + 0.5, 0.35], [0, 1, YARD.hx + 0.5, 0.35], [-1, 0, 0.35, YARD.hz], [1, 0, 0.35, YARD.hz]]) { const h = { x: YARD.x + x * (YARD.hx + 0.4), z: YARD.z + z * (YARD.hz + 0.4), hx, hz: hzz }; hedges.push(h); solid(h.x, h.z, hx, hzz); }
+for (const x of [-27.5, 27.5]) for (const s of [-1, 1]) lamp(x, YARD.z + s * 10.4, 0, -s);
+building(-14, 14, YARD.z - 32, YARD.z - 20, 7.2, 1);
+for (let k = 0; k < 46; k++) { const a = k / 46 * 2 * Math.PI, r = 1 + rnd() * 0.5; tree(YARD.x + Math.cos(a) * 52 * r, YARD.z + (Math.sin(a) < 0 ? -10 : 0) + Math.sin(a) * 32 * r, 1.3); }
 
 // Lookup grid so the physics only checks nearby objects
 const CELL = 16, grid = new Map(), none = [];

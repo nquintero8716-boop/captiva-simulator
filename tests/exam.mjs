@@ -1,0 +1,14 @@
+// The parking test: what passes, what fails, and can a driver really do it? Run: node tests/exam.mjs
+import { judge, targets, startPose } from '../js/exam.js'; import { Car, SPEC } from '../js/car.js'; import * as m from '../js/map.js';
+let bad = 0; const say = (ok, t) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + t); };
+const nose = (t) => (t.open < 0 ? 0 : Math.PI);
+for (const t of targets) { const c = Math.cos(nose(t)), mid = { p: [t.x, 0, t.z - 0.21 * c], yaw: nose(t), speed: 0, trans: 'auto', sel: 'P', hand: 1 }, j = (o) => judge({ ...mid, ...o }, t), P = (x, z) => ({ p: [mid.p[0] + x, 0, mid.p[2] + z] });
+  say(j({}).pass && !j({ yaw: mid.yaw + Math.PI }).ok && j({ yaw: mid.yaw + Math.PI }).why === 'nose' && j({ yaw: mid.yaw + 0.16 }).ok === false && !j({ sel: 'D' }).pass && !j({ speed: 0.4 }).pass && j(P(0, t.open * 0.9)).why === 'out' && j(P(0, -t.open * 0.9)).why === 'deep' && j(P(c * 0.8, 0)).why === 'right' && j(P(-c * 0.8, 0)).why === 'left' && j(P(4, 0)).why === 'far', `space ${t.i}: centred passes; nose in, crooked, in gear, moving, sticking out, over the left or right line do not`); }
+for (const t of targets) {
+  const near = m.near(t.x, t.z).filter((o) => Math.abs(o.x - t.x) < 1.4 && Math.abs(o.z - t.z) < 2.4), s = startPose(t); say(!near.length && !m.near(s.x, s.z).some((o) => Math.abs(o.x - s.x) < 3 && Math.abs(o.z - s.z) < 1.6), `space ${t.i} and its start are free`);
+  // a simple driver: past the space, then back on full lock, then straight
+  let done = null; for (const off of [4.6, 5.0, 5.4, 5.8, 6.2, 6.6, 7.0]) for (const z of [-0.6, 0, 0.6]) { if (done) break; const c = new Car(m), i = { gas: 0, brake: 1, clutch: 0, hand: 0, steerMode: 'angle', steerTarget: 0 }; c.reset(t.x + t.go * off, m.YARD.z + z * t.open, s.yaw); c.startEngine(i); let k = 0, hit = 0; for (; k < 1500; k++) c.step(0.001, i); c.select('R', i); const want = nose(t); let phase = 0;
+    for (; k < 40000; k++) { c.yaw = Math.atan2(c.M[2], c.M[8]); const e = Math.atan2(Math.sin(want - c.yaw), Math.cos(want - c.yaw)), r = judge({ p: c.p, yaw: c.yaw, speed: c.speed, trans: 'auto', sel: c.sel, hand: 0 }, t); if (!phase) { i.steerTarget = m.clamp(e * 9, -1, 1) * 520; if (r.front > 0.25 && Math.abs(e) < 0.12) phase = 1; } i.brake = phase ? 0.6 : m.clamp((-c.speed - 0.8) * 0.5, 0, 0.4); i.gas = 0; if (phase && Math.abs(c.speed) < 0.03) { c.select('P', i); c.step(0.001, i); done = judge({ p: c.p, yaw: c.yaw, speed: 0, trans: 'auto', sel: c.sel, hand: 0 }, t); done.off0 = off; break; } c.step(0.001, i); if (c.impact > 0.1) { hit = 1; break; } } if (hit || (done && !done.pass)) done = null; }
+  say(!!done, `space ${t.i} can be parked in one go${done ? `: ${(done.left * 100).toFixed(0)} cm left, ${(done.right * 100).toFixed(0)} cm right, ${done.off.toFixed(1)}° off` : ''}`);
+}
+console.log(bad ? `${bad} FAILED` : 'ALL PASSED'); process.exit(bad ? 1 : 0);

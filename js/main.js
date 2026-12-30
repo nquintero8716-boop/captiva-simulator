@@ -7,6 +7,7 @@ import { Controls } from './controls.js';
 import { Sound } from './audio.js';
 import { Around } from './around.js';
 import { REGIONS } from './signs.js';
+import { judge, hint, targets, startPose } from './exam.js';
 const $ = (s) => document.querySelector(s), touch = matchMedia('(pointer: coarse)').matches, { clamp, lerp } = map;
 
 // ---------- settings ----------
@@ -20,16 +21,32 @@ const boot = async (hot) => {
   const canvas = $('#view'); let gl;
   try { gl = new THREE.WebGLRenderer({ canvas, antialias: !touch || devicePixelRatio < 2, powerPreference: 'high-performance' }); } catch { $('#load').textContent = 'This browser has 3D graphics (WebGL) switched off, so the simulator cannot start.'; return; }
   gl.autoClear = false; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping;
-  const scene = new THREE.Scene(), inside = new THREE.Scene(), world = new World(scene, !touch, gl), land = { ...map, wet: 0 }, cockpit = new Cockpit(inside, world.env, !touch), sound = new Sound(), car = new Car(land);
+  const scene = new THREE.Scene(), inside = new THREE.Scene(), world = new World(scene, !touch, gl), land = { ...map, wet: 0, near: (x, z) => { const a = map.near(x, z), t = world.traffic.near; if (!t.length) return a; if (land.a !== a || land.f !== n) { land.a = a; land.f = n; land.b = a.concat(t); } return land.b; } }, cockpit = new Cockpit(inside, world.env, !touch), sound = new Sound(), car = new Car(land);
   const cam = new THREE.PerspectiveCamera(60, 1, 0.35, 1900), icam = new THREE.PerspectiveCamera(60, 1, 0.03, 8), ocam = new THREE.PerspectiveCamera(42, 1, 0.35, 1900); cockpit.root.add(cam, icam);
-  car.trans = set.trans; const home = () => { car.reset(map.START.x, map.START.z, map.START.yaw); ctl.inp.hand = 1; ctl.cruise = 0; ctl.sig = 0; world.resetCones(); };
+  car.trans = set.trans; const home = () => { if (exam.on) return startTest(); car.reset(map.START.x, map.START.z, map.START.yaw); ctl.inp.hand = 1; ctl.cruise = 0; ctl.sig = 0; world.resetCones(); };
   const around = new Around($('#around')), v3 = new THREE.Vector3(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 0.14), wheel = { x: 0, y: 0, rx: 1, ry: 1 }, orb = { yaw: 0, x: 0, y: 0, z: 0, first: true };
-  let still = null, msgT = 0; const say = (t, s = 2.6) => { $('#msg').textContent = t; msgT = s; };
+  const exam = { on: false, t: 0, wait: 0 }; let still = null, msgT = 0; const say = (t, s = 2.6) => { $('#msg').textContent = t; msgT = s; };
   const camera = () => { sound.wake(); const o = ctl.out = !cockpit.outside; ctl.grabs.clear(); ctl.looks.clear(); ctl.look.x = o ? 0.55 : 0; ctl.look.y = 0; ctl.view = { x: ctl.look.x, y: 0 }; orb.first = true; cockpit.view(o); document.body.classList.toggle('out', o); $('#cam').setAttribute('aria-pressed', o); };
   let lamp = null; const lightsOn = () => (lamp === null ? set.time !== 'day' || set.rain : lamp);
   const ctl = new Controls(car, { wake: () => sound.wake(), wheel: () => (cockpit.outside && still) || wheel, horn: (on) => sound.horn(on), say, sound: (n) => sound.play(n), settings: () => panel(), upright: () => upright(), camera, lights: () => { lamp = !lightsOn(); sound.play('tick'); } });
   home();
-  const upright = () => { const y = Math.atan2(car.M[2], car.M[8]), [x, , z] = car.p; car.reset(x, z, Number.isFinite(y) ? y : 0); ctl.inp.hand = 1; say('Car set upright. Start the engine again'); };
+  // ---------- crash: watch it, then a reverse-parking test in the training yard, then back to the road ----------
+  const fade = $('#fade'), KEEP = 'captiva-test', keep = (v) => { try { v ? localStorage.setItem(KEEP, JSON.stringify(v)) : localStorage.removeItem(KEEP); } catch {} };
+  const ready = (x, z, yaw) => { car.reset(x, z, yaw); car.running = true; car.we = 75; car.what = ''; car.impact = 0; ctl.inp.hand = 1; ctl.cruise = 0; ctl.sig = 0; ctl.ped.gas = 0; ctl.grabs.clear(); ctl.hand = 0; ctl.look.y = 0; orb.first = true; acc = 0; step = 0; };
+  const curtain = (fn) => { exam.wait = 1; fade.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => { fade.classList.remove('on'); exam.wait = 0; }, 180); }, 420); };
+  const crash = (what) => {
+    if (exam.wait || exam.t > 0) return; if (exam.on) { exam.t = 1.1; exam.next = startTest; say('You touched something. The test starts again', 4); return; }
+    const p = car.p, lot = p[0] > map.LOT.x0 - 4 && p[0] < map.LOT.x1 + 4 && p[2] > 7 && p[2] < map.LOT.z1 + 4; exam.back = lot ? 0 : [p[0], p[2], -Math.sin(car.yaw), -Math.cos(car.yaw)]; keep({ back: exam.back }); exam.t = what === 'person' ? 3.4 : 2; exam.next = startTest; say('Crash. Now a reverse-parking test', 6);
+  };
+  const startTest = () => curtain(() => { exam.on = true; exam.bay = targets[(exam.n = (exam.n ?? Math.random() * targets.length | 0) + (exam.tries ? 0 : 1)) % targets.length]; exam.tries = 1; exam.far = false; const s = startPose(exam.bay); ready(s.x, s.z, s.yaw); world.shadowOver(true); world.life.calm(); world.life.sortCars(car.p); world.resetCones(); world.mark(exam.bay, false); exam.ok = false; step = 4; msgT = 0; });
+  const endTest = () => curtain(() => {
+    exam.on = false; exam.tries = 0; keep(null); world.shadowOver(false); world.mark(null); world.traffic.clear(); if (!exam.back) { ready(map.START.x, map.START.z, map.START.yaw); } else { const [x, z, fx, fz] = exam.back, r = world.traffic.place(x, z, [fx, fz]); ready(r.x, r.z, r.yaw); } world.life.sortCars(car.p); say('Back on the road. Drive carefully', 3);
+  });
+  const examine = (dt) => {
+    if (exam.t > 0) { exam.t -= dt; ctl.inp.gas = 0; ctl.inp.brake = 1; if (exam.t <= 0) exam.next(); return; } if (!exam.on || exam.wait) return; car.hand = ctl.inp.hand; if (Math.abs(car.speed) > 0.5) exam.far = true; car.moved = exam.far;
+    const r = judge(car, exam.bay); if (r.ok !== exam.ok) { exam.ok = r.ok; world.mark(exam.bay, r.ok); } exam.tip = hint(car, exam.bay, r); exam.hold = r.pass ? (exam.hold || 0) + dt : 0; if (exam.hold > 0.7) { exam.hold = 0; sound.play('pass'); say('Passed. Well parked', 3); exam.t = 1.3; exam.next = endTest; }
+  };
+  const upright = () => { if (exam.on) return startTest(); const y = Math.atan2(car.M[2], car.M[8]), [x, , z] = car.p; car.reset(x, z, Number.isFinite(y) ? y : 0); ctl.inp.hand = 1; say('Car set upright. Start the engine again'); };
   if (hot?.pose) { try { car.reset(hot.pose[0], hot.pose[1], hot.pose[2]); } catch {} }
 
   // ---------- settings panel ----------
@@ -68,18 +85,18 @@ const boot = async (hot) => {
   const frame = (now) => {
     requestAnimationFrame(frame); let dt = (now - last) / 1000; last = now; if (dt <= 0) return; const real = dt; dt = Math.min(dt, 0.06);
     if (document.hidden) return;
-    ctl.update(dt); secs += dt;
+    ctl.update(dt); secs += dt; if (!open) examine(dt);
     if (!open) { acc += dt; const v0 = car.vel[1]; while (acc >= 0.001) { car.step(0.001, ctl.inp); acc -= 0.001; } const j = Math.abs(car.vel[1] - v0); if (j > 0.22 && thump <= 0) { sound.play('thump', j * 1.6); thump = 0.12; } }
-    thump -= dt; if (car.impact > 0.25) { sound.play('crash', car.impact); } car.impact = 0; if (!Number.isFinite(car.p[0] + car.p[1] + car.q[0])) home();
-    if (car.stalled) { car.stalled = false; say(car.trans === 'manual' ? 'Engine stalled. Hold the clutch and press Start' : 'Engine stopped. Shift to P, hold the brake, press Start', 5); step = 0; }
-    car.yaw = Math.atan2(car.M[2], car.M[8]); car.frame = dt; const ch = open ? 0 : world.hitCones(car); if (ch) sound.play('cone', ch);
+    thump -= dt; if (car.impact > 0.25) sound.play('crash', car.impact); if (car.impact > 0.1) { if (car.what === 'car') { const [a, b, j, x, z] = car.shove; world.traffic.knock(car.other, a, b, j, x, z); } crash(car.what); } car.impact = 0; if (!Number.isFinite(car.p[0] + car.p[1] + car.q[0])) home();
+    if (car.stalled) { car.stalled = false; if (!(exam.t > 0)) say(car.trans === 'manual' ? 'Engine stalled. Hold the clutch and press Start' : 'Engine stopped. Shift to P, hold the brake, press Start', 5); step = 0; }
+    car.yaw = Math.atan2(car.M[2], car.M[8]); car.frame = dt; const ch = open ? 0 : world.hitCones(car); if (ch) { sound.play('cone', ch); crash('cone'); }
     blink = ctl.sig ? blink + dt : 0; const on = ctl.sig && blink % 0.72 < 0.36; if (!!on !== lit) { lit = !!on; if (ctl.sig || lit) sound.play(lit ? 'tick' : 'tock'); }
     sound.vol = open ? 0 : set.vol / 100; sound.update(car, { rain: set.rain, night: set.time === 'night', out: cockpit.outside, city: world.city, wipe: cockpit.wipe });
 
     // the driver's head moves with the forces, and settles like a real neck
     const k = 1 - Math.exp(-5 * dt); sway[0] += (-car.aLat * 0.0042 - sway[0]) * k; sway[1] += (car.aLon * 0.005 - sway[1]) * k; vyF += (car.vel[1] - vyF) * (1 - Math.exp(-3 * dt)); sway[2] += (clamp((vyF - car.vel[1]) * 0.035, -0.02, 0.02) - sway[2]) * (1 - Math.exp(-14 * dt)); const out = cockpit.outside, vx = out ? 0 : ctl.view.x, vy = out ? 0 : ctl.view.y;
     for (const c of [cam, icam]) { c.position.set(EYE.x + sway[0] + Math.min(0, -Math.abs(vx) + 1.4) * -0.1, EYE.y - SPEC.cgH + sway[2], EYE.z + sway[1]); c.rotation.set((port ? -0.2 : W / H > 1.9 ? -0.215 : -0.18) * Math.max(0, 1 - Math.abs(vx)) - 0.05 * Math.min(1, Math.abs(vx)) + vy, vx, -sway[0] * 0.35, 'YXZ'); }
-    world.update(open ? 0 : dt, car, out ? ocam.position : cockpit.root.position, lightsOn()); if (world.life.knock) { sound.play('thump', 0.5 + world.life.knock * 0.09); sound.play('crash', world.life.knock * 0.25); world.life.knock = 0; } cockpit.sunDir.copy(world.sunDir); cockpit.sun.color.copy(world.sun.color); cockpit.sun.intensity = world.sun.intensity * world.shade; cockpit.hemi.intensity = world.hemi.intensity * (0.95 + 0.3 * world.shade) + (set.time === 'night' && !out ? 1.9 : 0); cockpit.hemi.color.copy(world.hemi.color); cockpit.hemi.groundColor.copy(world.hemi.groundColor).lerp(world.hemi.color, 0.45);
+    world.update(open ? 0 : dt, car, out ? ocam.position : cockpit.root.position, lightsOn()); if (world.life.knock) { sound.play('thump', 0.5 + world.life.knock * 0.09); sound.play('crash', world.life.knock * 0.25); world.life.knock = 0; crash('person'); } cockpit.sunDir.copy(world.sunDir); cockpit.sun.color.copy(world.sun.color); cockpit.sun.intensity = world.sun.intensity * world.shade; cockpit.hemi.intensity = world.hemi.intensity * (0.95 + 0.3 * world.shade) + (set.time === 'night' && !out ? 1.9 : 0); cockpit.hemi.color.copy(world.hemi.color); cockpit.hemi.groundColor.copy(world.hemi.groundColor).lerp(world.hemi.color, 0.45);
     const mins = { day: 632, sunset: 1072, night: 1265 }[set.time] + secs / 60 | 0, clock = `${mins / 60 | 0}:${String(mins % 60).padStart(2, '0')}`;
     cockpit.update(car, { hand: ctl.inp.hand, sig: ctl.sig, brake: ctl.inp.brake > 0.03, lights: lightsOn(), rain: set.rain, l: on && ctl.sig < 0, r: on && ctl.sig > 0, cruise: ctl.cruise, clock, temp: set.rain ? 14 : set.time === 'day' ? 22 : 17 }, dt); cockpit.root.updateMatrixWorld(true);
     { const g = cockpit.column, P = (x, y) => { v3.set(x, y, 0).applyMatrix4(g.matrixWorld).project(icam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H]; }, c = P(0, 0), a = P(cockpit.rimR, 0), b = P(0, cockpit.rimR); wheel.x = c[0]; wheel.y = c[1]; wheel.rx = Math.max(20, Math.abs(a[0] - c[0])); wheel.ry = Math.max(20, Math.abs(b[1] - c[1])); placeWheel(vx, vy); }
@@ -87,7 +104,7 @@ const boot = async (hot) => {
     n++;
     if (out) {                                                                       // walk around the car
       const p = car.p, q = 1 - Math.exp(-(orb.first ? 1e3 : 6) * dt), dy = Math.atan2(Math.sin(car.yaw - orb.yaw), Math.cos(car.yaw - orb.yaw)); orb.yaw += dy * (orb.first ? 1 : 1 - Math.exp(-3 * dt)); orb.first = false; const a = orb.yaw + ctl.look.x, e = clamp(0.20 - ctl.look.y, 0.03, 1.3), r = port ? 8.4 : 8;
-      ocam.position.set(p[0] + Math.sin(a) * Math.cos(e) * r, p[1] + 0.35 + Math.sin(e) * r, p[2] + Math.cos(a) * Math.cos(e) * r); ocam.position.y = Math.max(ocam.position.y, map.ground(ocam.position.x, ocam.position.z).y + 0.3); ocam.lookAt(p[0], p[1] + 0.12, p[2]); ocam.updateMatrixWorld();
+      ocam.position.set(p[0] + Math.sin(a) * Math.cos(e) * r, p[1] + 0.35 + Math.sin(e) * r, p[2] + Math.cos(a) * Math.cos(e) * r); ocam.position.y = Math.max(ocam.position.y, map.ground(ocam.position.x, ocam.position.z).y + 0.3); ocam.lookAt(p[0], p[1] + 0.12, p[2]); if (sim.free) { const f = sim.free; ocam.position.set(f[0], f[1], f[2]); ocam.lookAt(f[3], f[4], f[5]); } ocam.updateMatrixWorld();
       gl.clear(); gl.render(scene, ocam); gl.render(inside, ocam);
     } else {
       // only the mirrors you can see are drawn, in turn, so they cost little; the door mirrors also show the side of the car
@@ -103,7 +120,7 @@ const boot = async (hot) => {
     if (sig !== shown) { shown = sig; $('#num').textContent = sp; $('#gr').textContent = car.trans === 'auto' && car.sel === 'D' ? 'D' + car.gear : car.sel; for (const b of document.querySelectorAll('#shift button')) { const s = b.dataset.g === car.sel; b.setAttribute('aria-pressed', s); if (s) { const i = $('#shift i'); i.style.left = b.offsetLeft + 'px'; i.style.top = b.offsetTop + 'px'; i.style.width = b.offsetWidth + 'px'; i.style.height = b.offsetHeight + 'px'; } } $('#start').textContent = car.running ? 'Engine off' : 'Start'; $('#start').classList.toggle('go', !car.running); $('#hand').setAttribute('aria-pressed', !!ctl.inp.hand); $('#cruise').setAttribute('aria-pressed', !!ctl.cruise); $('#left').classList.toggle('lit', !!on && ctl.sig < 0); $('#right').classList.toggle('lit', !!on && ctl.sig > 0); }
     // short prompts until the car is moving
     msgT -= dt; if (msgT <= 0) {
-      let t = ''; const A = car.trans === 'auto'; if (step < 4) { if (!car.running) { step = 0; t = A ? (car.sel === 'P' || car.sel === 'N' ? 'Hold the brake and press Start' : 'Hold the brake and move the shifter to P') : 'Hold the clutch and press Start'; } else if (A ? car.sel !== 'D' && car.sel !== 'R' : car.gear === 0) t = A ? 'Hold the brake and move the shifter to D' : 'Hold the clutch and select 1'; else if (ctl.inp.hand) t = 'Release the handbrake'; else if (Math.abs(car.speed) < 0.8) t = A ? 'Ease off the brake. The car creeps on its own' : 'Give it a little gas and lift the clutch slowly'; if (Math.abs(car.speed) > 3) step = 4; }
+      let t = exam.on ? exam.tip || '' : ''; const A = car.trans === 'auto'; if (step < 4) { if (!car.running) { step = 0; t = A ? (car.sel === 'P' || car.sel === 'N' ? 'Hold the brake and press Start' : 'Hold the brake and move the shifter to P') : 'Hold the clutch and press Start'; } else if (A ? car.sel !== 'D' && car.sel !== 'R' : car.gear === 0) t = A ? 'Hold the brake and move the shifter to D' : 'Hold the clutch and select 1'; else if (ctl.inp.hand) t = 'Release the handbrake'; else if (Math.abs(car.speed) < 0.8) t = A ? 'Ease off the brake. The car creeps on its own' : 'Give it a little gas and lift the clutch slowly'; if (Math.abs(car.speed) > 3) step = 4; }
       if (car.M[4] < 0.4) t = 'Rolled over. Press Backspace, or Settings, then Set upright'; if ($('#msg').textContent !== t) $('#msg').textContent = t;
     }
     avg += (real * 1000 - avg) * 0.05; sinceDrop += real; if (n % 30 === 0) { if (set.fps) $('#fps').textContent = `${Math.round(1000 / avg)} FPS, ${Math.round(scale * 100)}% resolution`; }
@@ -111,7 +128,8 @@ const boot = async (hot) => {
   };
   document.addEventListener('visibilitychange', () => { last = performance.now(); if (sound.ctx) document.hidden ? sound.ctx.suspend() : sound.ctx.resume(); });
   window.claude?.hot?.snapshot?.(() => ({ pose: [car.p[0], car.p[2], car.yaw] }));
-  window.sim = { around, car, ctl, world, cockpit, gl, set, apply, map, camera };
+  window.sim = { around, car, ctl, world, cockpit, gl, set, apply, map, camera, exam };
+  try { const k = JSON.parse(localStorage.getItem(KEEP)); if (k) { exam.back = k.back; exam.tries = 0; startTest(); } } catch {}
   $('#load').remove(); document.body.classList.add('ready'); requestAnimationFrame((t) => { last = t - 16; frame(t); });
 };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);

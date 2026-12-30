@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import * as M from './map.js';
 import { drawSigns, uvOf } from './signs.js';
 import { Life } from './life.js';
+import { Traffic } from './traffic.js';
+import { Fleet } from './fleet.js';
+import { rbox } from './captiva.js';
 const { hill, hwPos, HW, lerp, smooth } = M;
 const canvas = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; };
 const tex = (c, rep = true) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 6; return t; };
@@ -93,11 +96,11 @@ export class World {
     };
     this.region = null;
     const B = this.B = new Builder();
-    this.terrain(B); this.streets(B); this.highway(B); this.buildings(B); this.furniture(B); this.wear(B);
+    this.terrain(B); this.yard(B); this.streets(B); this.highway(B); this.buildings(B); this.furniture(B); this.wear(B);
     this.life = new Life(this, B); B.build(this.mats, scene); this.B = null;
-    this.lights(hq); this.lamps(); this.cones(); this.life.start(); this.setSky('day', false);
+    this.lights(hq); this.lamps(); this.cones(); this.life.start(); this.traffic = new Traffic(hq ? 52 : 30, 1 + (Math.random() * 1e5 | 0)); this.fleet = new Fleet(this, this.traffic); this.setSky('day', false);
   }
-  setRegion(r) { if (r === this.region) return; this.region = r; this.shops(r); drawSigns(this.signCv, r); this.signTex.needsUpdate = true; const c = this.backCv.getContext('2d'); c.globalCompositeOperation = 'copy'; c.drawImage(this.signCv, 0, 0, 1024, 1024); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#8d9397'; c.fillRect(0, 0, 1024, 1024); this.backTex.needsUpdate = true; }
+  setRegion(r) { if (r === this.region) return; this.region = r; this.traffic.region(r); this.shops(r); drawSigns(this.signCv, r); this.signTex.needsUpdate = true; const c = this.backCv.getContext('2d'); c.globalCompositeOperation = 'copy'; c.drawImage(this.signCv, 0, 0, 1024, 1024); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#8d9397'; c.fillRect(0, 0, 1024, 1024); this.backTex.needsUpdate = true; }
 
   rect(B, mat, x0, x1, z0, z1, y, c, sx = 4, sz = 4, uv) {
     const nx = Math.max(1, Math.ceil((x1 - x0) / sx)), nz = Math.max(1, Math.ceil((z1 - z0) / sz));
@@ -118,6 +121,23 @@ export class World {
       const q = [[a, e], [a, f], [b, f], [b, e]]; B.tri('grass', q.map(([x, z]) => [x, y(x, z), z]), null, q.map(([x, z]) => c(x, z)));
     }
   }
+  yard(B) {
+    const Y = M.YARD, y = (x, z) => { const d = Math.hypot(x - Y.x, z - Y.z); return -0.1 + smooth(90, 620, d) * (30 + 26 * Math.sin(x * 0.008 + 2) * Math.cos(z * 0.006)); }, xs = [-1500, -1000, -700, -500, -380, -280, -200, -140, -90, -60, -34, 34, 60, 90, 140, 200, 280, 380, 500, 700, 1000, 1500], zs = [-1250, -1000, -700, -500, -380, -280, -200, -140, -90, -60, -30, -12, 12, 30, 60, 90, 140, 200, 280, 380, 500, 700, 1000, 1500].map((v) => v + Y.z);
+    for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) { const a = xs[i], b = xs[i + 1], e = zs[j], f = zs[j + 1]; B.tri('grass', [[a, y(a, e), e], [a, y(a, f), f], [b, y(b, f), f], [b, y(b, e), e]], null, [0.86, 0.88, 0.78]); }
+    this.rect(B, 'asphalt', Y.x - Y.hx, Y.x + Y.hx, Y.z - Y.hz, Y.z + Y.hz, 0, W3, 11, 8); for (const b of Y.bays) { for (const s of [-1, 1]) this.rect(B, 'mark', b.x + s * Y.bw / 2 - 0.05, b.x + s * Y.bw / 2 + 0.05, b.z - Y.bl / 2, b.z + Y.bl / 2, 0.02, WHITE); const k = b.z - b.open * Y.bl / 2; this.rect(B, 'mark', b.x - Y.bw / 2, b.x + Y.bw / 2, k - 0.05, k + 0.05, 0.02, WHITE); }
+    for (const h of M.hedges) for (let k = Math.max(1, Math.round(Math.max(h.hx, h.hz) / 1.1)), i = 0; i < k; i++) { const t = (i + 0.5) / k * 2 - 1, X = h.hx > h.hz, q = this.hq ? 1 : 0; B.geo('plain', (this.hedge ||= rbox(1, 1, 1, 0.3, 2)).clone().scale(X ? h.hx * 2 / k + 0.12 : 0.8, 1.15, X ? 0.8 : h.hz * 2 / k + 0.12), [h.x + (X ? t * h.hx : 0), 0.52 + 0.04 * Math.sin(i * 2.4), h.z + (X ? 0 : t * h.hz)], 0, [0.10 + 0.02 * Math.sin(i * 1.7), 0.21 + 0.03 * Math.sin(i * 2.9), 0.06]); }
+  }
+  // the marked space of the parking test
+  mark(t, ok) {
+    if (!this.spot) {
+      const r = (w, h, q, S = new THREE.Shape()) => { S.moveTo(-w + q, -h); S.lineTo(w - q, -h); S.quadraticCurveTo(w, -h, w, -h + q); S.lineTo(w, h - q); S.quadraticCurveTo(w, h, w - q, h); S.lineTo(-w + q, h); S.quadraticCurveTo(-w, h, -w, h - q); S.lineTo(-w, -h + q); S.quadraticCurveTo(-w, -h, -w + q, -h); return S; }, a = r(1.38, 2.62, 0.35); a.holes.push(r(1.2, 2.44, 0.26, new THREE.Path()));
+      const P = canvas(256, 256, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.roundRect(28, 28, 200, 200, 44); c.fill(); c.globalCompositeOperation = 'destination-out'; c.font = '900 170px Overpass, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', 128, 140); }), o = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 };
+      this.spotM = [new THREE.MeshBasicMaterial({ ...o, opacity: 0.95 }), new THREE.MeshBasicMaterial({ ...o, opacity: 0.8, map: tex(P, false) }), new THREE.MeshBasicMaterial({ ...o, opacity: 0.3 })]; const g = this.spot = new THREE.Group(), fr = new THREE.Mesh(new THREE.ShapeGeometry(a, 6).rotateX(-Math.PI / 2), this.spotM[0]), pl = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), this.spotM[1]); fi = new THREE.Mesh(new THREE.ShapeGeometry(r(1.2, 2.44, 0.26), 6).rotateX(-Math.PI / 2), this.spotM[2]); fr.renderOrder = pl.renderOrder = fi.renderOrder = 3; g.add(fi, fr, pl); this.scene.add(g);
+    }
+    this.spot.visible = !!t; if (!t) return; this.spot.position.set(t.x, 0.035, t.z); this.spot.rotation.y = t.open < 0 ? Math.PI : 0; for (const m of this.spotM) m.color.set(ok ? '#25c46a' : '#2f86ff');
+  }
+  // the sun's shadows are drawn once for a whole area: the city, or the training yard
+  shadowOver(yard) { const s = this.sun, x = yard ? M.YARD.x : 0, z = yard ? M.YARD.z : 0; this.inYard = !!yard; s.target.position.set(x, 0, z); s.target.updateMatrixWorld(); s.position.copy(this.sunDir).multiplyScalar(420); s.position.x += x; s.position.z += z; const c = s.shadow.camera, k = yard ? 0.28 : 1; c.left = -300 * k; c.right = 300 * k; c.top = 230 * k; c.bottom = -230 * k; c.updateProjectionMatrix(); s.shadow.needsUpdate = true; }
   streets(B) {
     this.rect(B, 'asphalt', -245, 245, -165, 165, 0, W3, 35, 5);
     for (const s of [-1, 1]) this.rect(B, 'asphalt', s < 0 ? -M.AVE_END : 245, s < 0 ? -245 : M.AVE_END, -M.AVE, M.AVE, 0, W3, 24, 14.4);
@@ -320,7 +340,7 @@ export class World {
     this.sunDir.set(...L.dir).normalize(); this.drawSky(time, rain); this.dome?.material.map.dispose(); const t = tex(this.skyCv, false); t.wrapS = THREE.RepeatWrapping;
     if (!this.dome) { this.dome = new THREE.Mesh(new THREE.SphereGeometry(1700, 48, 24), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false })); this.dome.renderOrder = -5; this.dome.frustumCulled = false; this.scene.add(this.dome); } this.dome.material.map = t; this.dome.material.needsUpdate = true;
     this.scene.fog = new THREE.Fog(L.fog, L.near, L.far); const eq = this.eq = tex(this.skyCv, false); eq.mapping = THREE.EquirectangularReflectionMapping; const old = this.envT; this.pm ||= new THREE.PMREMGenerator(this.gl); this.envT = this.pm.fromEquirectangular(eq); this.env = this.envT.texture; setTimeout(() => old?.dispose(), 500);
-    this.sun.color.set(L.sun); this.sun.intensity = L.si; this.sun.position.copy(this.sunDir).multiplyScalar(420); this.sun.shadow.needsUpdate = true; this.hemi.color.set(L.hs); this.hemi.groundColor.set(L.hg); this.hemi.intensity = L.hi;
+    this.sun.color.set(L.sun); this.sun.intensity = L.si; this.shadowOver(this.inYard); this.hemi.color.set(L.hs); this.hemi.groundColor.set(L.hg); this.hemi.intensity = L.hi;
     const n = time === 'night', e = n ? 0.9 : time === 'sunset' ? 0.35 : rain ? 0.18 : 0; for (const k of ['f0', 'f1', 'f2', 'f3', 'shop']) this.mats[k].m.emissiveIntensity = e; this.mats.sign.m.emissiveIntensity = n ? 0.12 : 0.22;
     for (const [k, w, r] of [['asphalt', 0.50, 0.26], ['concrete', 0.72, 0.07], ['mark', 0.85, 0.10]]) { const m = this.mats[k].m; m.color.setScalar(rain ? w : 1); m.envMap = rain ? eq : null; m.reflectivity = rain ? r : 0; m.combine = THREE.MixOperation; m.needsUpdate = true; }
     this.time = time; this.rain = rain; this.life.setSky(time, rain, L);
@@ -330,13 +350,19 @@ export class World {
     const s = this.sun = new THREE.DirectionalLight('#fff1d8', 2.7); s.target.position.set(0, 0, 0); s.castShadow = true; s.shadow.autoUpdate = false;
     s.shadow.mapSize.set(hq ? 4096 : 2048, hq ? 4096 : 2048); const c = s.shadow.camera; c.left = -300; c.right = 300; c.top = 230; c.bottom = -230; c.near = 20; c.far = 900; s.shadow.bias = -0.0008; s.shadow.normalBias = 0.25; this.scene.add(s, s.target);
   }
+  // the other cars. People lying on the road and knocked-over cones are obstacles for them
+  drive(dt, car, cam) {
+    if (this.inYard) { if (this.traffic.cars.length) { this.traffic.clear(); this.fleet.show(false); } return; }
+    const T = this.traffic, B = this.blocks ||= []; B.length = 0; for (const p of this.life.ppl) if (p.rag) B.push({ x: p.x, z: p.z, r: 0.6 }); for (const k of this.cd) if (k.fall) B.push({ x: k.x, z: k.z, r: 0.2 });
+    if (!T.cars.length) { this.fleet.show(true); T.seed(car.p, [-Math.sin(car.yaw), -Math.cos(car.yaw)]); } T.update(dt, this.t, car, B); this.fleet.update(cam, false, this.t);
+  }
   // is the car in the shadow of a building? lets the light inside the car change as you drive
   sunlight(p) {
     const d = this.sunDir, x = p[0], y = p[1] + 0.6, z = p[2]; let k = 1; for (const b of M.buildings) { if (Math.abs(x - (b.x0 + b.x1) / 2) > 190 || Math.abs(z - (b.z0 + b.z1) / 2) > 190) continue; const tx = [(b.x0 - x) / d.x, (b.x1 - x) / d.x], tz = [(b.z0 - z) / d.z, (b.z1 - z) / d.z], a = Math.max(0, Math.min(...tx), Math.min(...tz)), e = Math.min(Math.max(...tx), Math.max(...tz), ((b.y2 ?? b.top + b.h) - y) / d.y); if (e > a) return 0.06; }
     return k;
   }
   update(dt, car, cam, lit) {
-    this.t += dt; this.dome.position.copy(cam); const k = this.sunlight(car.p); this.shade += (k - this.shade) * (1 - Math.exp(-2.5 * Math.max(dt, 0.001))); this.city = (1 - smooth(230, 420, Math.abs(car.p[0]))) * (1 - smooth(170, 300, Math.abs(car.p[2]))); this.life.update(dt, car, cam, lit);
+    this.t += dt; this.dome.position.copy(cam); const k = this.sunlight(car.p); this.shade += (k - this.shade) * (1 - Math.exp(-2.5 * Math.max(dt, 0.001))); this.city = (1 - smooth(230, 420, Math.abs(car.p[0]))) * (1 - smooth(170, 300, Math.abs(car.p[2]))); this.life.update(dt, car, cam, lit); this.drive(dt, car, cam);
     let st = ''; for (const x of M.SX) st += M.lightState(0, this.t, x, this.region === 'co') + M.lightState(1, this.t, x, this.region === 'co') + ' ';
     if (st !== this.state) {
       this.state = st; const on = ['#ff2a1c', '#ffb010', '#22e07a'].map((c) => new THREE.Color(c)), no = ['#3a0f0c', '#3a2a08', '#0a2f1c'].map((c) => new THREE.Color(c));
