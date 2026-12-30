@@ -49,7 +49,7 @@ export class Life {
   // parked cars: light versions of the same lofted body, in different sizes and colours
   cars() {
     const src = new Captiva({ paint: '#ffffff', hi: false }), turn = (g) => { const x = g.index.array; for (let i = 0; i < x.length; i += 3) { const t = x[i]; x[i] = x[i + 1]; x[i + 1] = t; } g.computeVertexNormals(); return g; }, vy = (P, y) => (y - P.y0) / (P.y1 - P.y0), L = (o) => new THREE.MeshLambertMaterial(o), mats = [L({ map: src.mLow.map, alphaTest: 0.5 }), L({ map: src.mCab.map }), L({ color: '#ffffff' }), L({ color: '#141516' }), L({ color: '#b4b9bd' })];
-    const make = (near, wheels = true) => {
+    this.carMats = mats; const make = (near, wheels = true) => {
       const G = new Merger(), both = (m, g) => { G.add(m, g); G.add(m, flip(g)); }, N = (a, b) => (near ? a : b);
       both(mats[0], turn(grid(N(44, 9 * 2), N(9, 4), lower, (u, v) => [u, vy(LOW, lower(u, v)[1])]))); both(mats[1], turn(grid(N(40, 16), N(10, 5), (u, v) => (v < 0.7 ? cabin(u, v / 0.7) : cabin(u, 1, (v - 0.7) / 0.3)), (u, v) => [u, v < 0.7 ? vy(CAB, cabin(u, v / 0.7)[1]) : 0.985])));
       both(mats[2], turn(grid(N(12, 5), N(5, 2), (u, s) => { const b = lower(u * 0.33, 1), k = u, x = b[0] * (1 - s); return [x, b[1] + (1 - (1 - s) ** 2.4) * lerp(0.018, 0.05, k), lerp(b[2], lerp(-1.955, -1.03, k ** 1.25), 1 - (1 - s) ** 1.6)]; })));

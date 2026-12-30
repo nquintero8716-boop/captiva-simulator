@@ -11,7 +11,7 @@ import { judge, hint, targets, startPose } from './exam.js';
 const $ = (s) => document.querySelector(s), touch = matchMedia('(pointer: coarse)').matches, { clamp, lerp } = map;
 
 // ---------- settings ----------
-const DEF = { trans: 'auto', region: 'co', time: 'day', rain: false, weight: 'normal', abs: true, esc: true, gfx: 'auto', vol: 70, sens: 100, stay: false, read: true, around: true, fps: false, paint: '#e6e8e8' };
+const DEF = { trans: 'auto', region: 'co', time: 'day', rain: false, weight: 'normal', abs: true, esc: true, gfx: 'auto', ultra: false, vsync: true, vol: 70, sens: 100, stay: false, read: true, around: true, fps: false, paint: '#e6e8e8' };
 let set = { ...DEF }; try { set = { ...DEF, ...JSON.parse(localStorage.getItem('captiva') || '{}') }; } catch {}
 if (set.paint === '#c3c7ca') set.paint = DEF.paint;                                   // the old default colour
 const save = () => { try { localStorage.setItem('captiva', JSON.stringify(set)); } catch {} };
@@ -33,7 +33,7 @@ const boot = async (hot) => {
   // ---------- crash: watch it, then a reverse-parking test in the training yard, then back to the road ----------
   const fade = $('#fade'), KEEP = 'captiva-test', keep = (v) => { try { v ? localStorage.setItem(KEEP, JSON.stringify(v)) : localStorage.removeItem(KEEP); } catch {} };
   const ready = (x, z, yaw) => { car.reset(x, z, yaw); car.running = true; car.we = 75; car.what = ''; car.impact = 0; ctl.inp.hand = 1; ctl.cruise = 0; ctl.sig = 0; ctl.ped.gas = 0; ctl.grabs.clear(); ctl.hand = 0; ctl.look.y = 0; orb.first = true; acc = 0; step = 0; };
-  const curtain = (fn) => { exam.wait = 1; fade.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => { fade.classList.remove('on'); exam.wait = 0; }, 180); }, 420); };
+  const curtain = (fn) => { exam.wait = 1; fade.classList.add('on'); setTimeout(() => { try { fn(); } catch (e) { console.error(e); } setTimeout(() => { fade.classList.remove('on'); exam.wait = 0; }, 180); }, 420); };
   const crash = (what) => {
     if (exam.wait || exam.t > 0) return; if (exam.on) { exam.t = 1.1; exam.next = startTest; say('You touched something. The test starts again', 4); return; }
     const p = car.p, lot = p[0] > map.LOT.x0 - 4 && p[0] < map.LOT.x1 + 4 && p[2] > 7 && p[2] < map.LOT.z1 + 4; exam.back = lot ? 0 : [p[0], p[2], -Math.sin(car.yaw), -Math.cos(car.yaw)]; keep({ back: exam.back }); exam.t = what === 'person' ? 3.4 : 2; exam.next = startTest; say('Crash. Now a reverse-parking test', 6);
@@ -52,10 +52,15 @@ const boot = async (hot) => {
   // ---------- settings panel ----------
   const form = $('#settings form'); let open = false, sky = '';
   const panel = (v = !open) => { open = v; $('#settings').hidden = !v; $('#gear').setAttribute('aria-expanded', v); if (v) { ctl.keys.clear(); $('#close').focus(); } };
+  // the high-end look is a separate file that is only fetched when someone switches it on
+  let ultra = null, busy = false; const highEnd = async () => {
+    if (busy || set.ultra === !!ultra) return; if (!set.ultra) { ultra.on(false); sim.ultra = ultra = null; gl.setRenderTarget(null); size(); return; }
+    busy = true; say('Loading the high-end look', 9); try { const { Ultra } = await import('./ultra.js'); if (!Ultra.able(gl)) throw 0; await new Promise((r) => setTimeout(r, 60)); sim.ultra = ultra = new Ultra(gl, world); msgT = 0; } catch (e) { if (e) console.error(e); set.ultra = false; save(); form.elements.ultra.checked = false; say('This device cannot show the high-end look', 5); } busy = false; highEnd();
+  };
   const apply = (first) => {
     for (const e of form.elements) if (e.name) { if (e.type === 'radio') e.checked = set[e.name] === e.value; else if (e.type === 'checkbox') e.checked = set[e.name]; else e.value = set[e.name]; }
     if (car.trans !== set.trans || first) { if (!first) { car.setTransmission(set.trans); ctl.cruise = 0; say(set.trans === 'auto' ? 'Automatic transmission' : 'Manual transmission: hold the clutch to pick a gear'); } ctl.buildShifter(); }
-    const k = set.time + set.rain; if (k !== sky) { sky = k; lamp = null; world.setSky(set.time, set.rain); land.wet = set.rain ? 1 : 0; cockpit.setEnv(world.env); gl.toneMappingExposure = world.look.exp; }
+    const k = set.time + set.rain; if (k !== sky) { sky = k; lamp = null; world.setSky(set.time, set.rain); land.wet = set.rain ? 1 : 0; cockpit.setEnv(world.env); gl.toneMappingExposure = world.look.exp; ultra?.sky(); } highEnd();
     if (cockpit.region !== set.region) { cockpit.drawDials(set.region); cockpit.body.setPlate(set.region); } clearTimeout(apply.t); if (first) cockpit.setPaint(set.paint); else apply.t = setTimeout(() => cockpit.setPaint(set.paint), 160);
     car.abs = set.abs; car.esc = set.esc; sound.vol = set.vol / 100; ctl.sens = set.sens / 100; ctl.weight = { light: 0.3, normal: 0.5, heavy: 1 }[set.weight] || 1; ctl.stay = set.stay; if (!set.stay) ctl.ped.gas = 0; world.setRegion(set.region);
     $('#read').hidden = !set.read; $('#fps').hidden = !set.fps; $('#around').hidden = !set.around; $('#unit').textContent = REGIONS[set.region].unit; quality(true);
@@ -82,8 +87,11 @@ const boot = async (hot) => {
 
   // ---------- main loop: 1000 physics steps a second, as many pictures as the screen can show ----------
   let last = performance.now(), acc = 0, avg = 16.7, n = 0, sinceDrop = 0, mi = 0, sway = [0, 0, 0], blink = 0, lit = false, thump = 0, step = 0, shown = '', gust = 0, vyF = 0, secs = 0;
+  // VSync on: one picture for every refresh of the screen. Off: the next picture starts at once, with at most two waiting on the graphics card
+  const pipe = new MessageChannel(), G = gl.getContext(), waits = []; pipe.port1.onmessage = () => { while (waits.length) { const s = G.clientWaitSync(waits[0], 0, 0); if (s === G.TIMEOUT_EXPIRED) break; G.deleteSync(waits.shift()); } waits.length > 1 ? pipe.port2.postMessage(0) : frame(performance.now()); };
+  const next = () => { if (set.vsync || document.hidden) requestAnimationFrame(frame); else { const f = G.fenceSync(G.SYNC_GPU_COMMANDS_COMPLETE, 0); if (f) waits.push(f); G.flush(); pipe.port2.postMessage(0); } };
   const frame = (now) => {
-    requestAnimationFrame(frame); let dt = (now - last) / 1000; last = now; if (dt <= 0) return; const real = dt; dt = Math.min(dt, 0.06);
+    next(); let dt = (now - last) / 1000; last = now; if (dt <= 0) return; const real = dt; dt = Math.min(dt, 0.06);
     if (document.hidden) return;
     ctl.update(dt); secs += dt; if (!open) examine(dt);
     if (!open) { acc += dt; const v0 = car.vel[1]; while (acc >= 0.001) { car.step(0.001, ctl.inp); acc -= 0.001; } const j = Math.abs(car.vel[1] - v0); if (j > 0.22 && thump <= 0) { sound.play('thump', j * 1.6); thump = 0.12; } }
@@ -105,12 +113,12 @@ const boot = async (hot) => {
     if (out) {                                                                       // walk around the car
       const p = car.p, q = 1 - Math.exp(-(orb.first ? 1e3 : 6) * dt), dy = Math.atan2(Math.sin(car.yaw - orb.yaw), Math.cos(car.yaw - orb.yaw)); orb.yaw += dy * (orb.first ? 1 : 1 - Math.exp(-3 * dt)); orb.first = false; const a = orb.yaw + ctl.look.x, e = clamp(0.20 - ctl.look.y, 0.03, 1.3), r = port ? 8.4 : 8;
       ocam.position.set(p[0] + Math.sin(a) * Math.cos(e) * r, p[1] + 0.35 + Math.sin(e) * r, p[2] + Math.cos(a) * Math.cos(e) * r); ocam.position.y = Math.max(ocam.position.y, map.ground(ocam.position.x, ocam.position.z).y + 0.3); ocam.lookAt(p[0], p[1] + 0.12, p[2]); if (sim.free) { const f = sim.free; ocam.position.set(f[0], f[1], f[2]); ocam.lookAt(f[3], f[4], f[5]); } ocam.updateMatrixWorld();
-      gl.clear(); gl.render(scene, ocam); gl.render(inside, ocam);
+      if (ultra) ultra.render(ocam, ocam, inside, true, car, lightsOn()); else { gl.clear(); gl.render(scene, ocam); gl.render(inside, ocam); }
     } else {
       // only the mirrors you can see are drawn, in turn, so they cost little; the door mirrors also show the side of the car
       frustum.setFromProjectionMatrix(m4.multiplyMatrices(icam.projectionMatrix, m4.copy(icam.matrixWorld).invert())); const seen = cockpit.mirrors.filter((m) => { ball.center.setFromMatrixPosition(m.g.matrixWorld); return frustum.intersectsSphere(ball); });
       if (seen.length && (avg < 22 || n % 2)) { world.life.glow(0.45); for (let i = Math.min(seen.length, touch || avg > 19 ? 1 : 2); i > 0; i--) { const m = seen[mi++ % seen.length]; gl.setRenderTarget(m.t); gl.clear(); m.c.layers.set(0); gl.render(scene, m.c); if (m.body) { m.c.layers.set(3); gl.render(inside, m.c); } } gl.setRenderTarget(null); world.life.glow(2.4); }
-      gl.clear(); gl.render(scene, cam); gl.clearDepth(); cockpit.sun.shadow.needsUpdate = true; gl.render(inside, icam);          // the cabin shadow is drawn here only: a mirror sees just the bodywork and would wipe it out
+      if (ultra) ultra.render(cam, icam, inside, false, car, lightsOn(), () => { cockpit.sun.shadow.needsUpdate = true; }); else { gl.clear(); gl.render(scene, cam); gl.clearDepth(); cockpit.sun.shadow.needsUpdate = true; gl.render(inside, icam); }          // the cabin shadow is drawn here only: a mirror sees just the bodywork and would wipe it out
     }
 
     // ---------- on-screen controls ----------
